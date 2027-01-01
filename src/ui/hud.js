@@ -2,9 +2,25 @@
 const $ = (id) => document.getElementById(id);
 
 export function renderHud({ state, stage, stageIndex, stageCount, gold, owned, upgrades, hint }) {
+  // Heat, the running streak and tonight's chalk bonus.
+  $('heat').dataset.level = state.heat >= 3 ? 'high' : state.heat > 1 ? 'warm' : 'cold';
+  $('heat-value').textContent = `x${state.heat.toFixed(1)}`;
+  $('heat-fill').style.width = `${(state.heat - 1) / 4 * 100}%`;
+  const { number, count } = state.streak;
+  $('streak').textContent = count > 1
+    ? `${number === 25 ? 'Bull' : number} x${count}${count >= 3 ? ` (+${Math.floor(count / 3) * 5})` : ''}` : '';
+  $('house').textContent = `+${state.house} a dart`;
+
+  $('orders').replaceChildren(...state.orders.map((o) => {
+    const el = document.createElement('div');
+    el.className = o.done ? 'done' : '';
+    el.innerHTML = `<b>${o.name} <i>${o.done ? 'paid' : `${o.gold}g`}</i></b><span>${o.text}${o.goal > 1 && !o.done ? ` (${o.progress}/${o.goal})` : ''}</span>`; // our own strings only
+    return el;
+  }));
+
   $('stage').textContent = `${stageIndex + 1}/${stageCount} ${stage.name}`;
-  $('score').textContent = state.score;
-  $('darts').textContent = `${state.dartsLeft} darts · ${state.doubleOut ? 'double out' : 'straight out'}`;
+  $('score').textContent = state.cricket ? `${state.score} marks` : state.score;
+  $('darts').textContent = `${state.dartsLeft} darts · ${state.cricket ? 'close 15-20 and bull' : state.doubleOut ? 'double out' : 'straight out'}`;
   $('gold').textContent = `${gold} gold`;
 
   $('visit').replaceChildren(...[0, 1, 2].map((i) => {
@@ -13,7 +29,8 @@ export function renderHud({ state, stage, stageIndex, stageCount, gold, owned, u
     el.className = 'tavern-chip';
     el.dataset.active = Boolean(dart);
     el.textContent = !dart ? '–'
-      : dart.points !== dart.hit.value ? `${dart.hit.label} +${dart.points}`
+      : state.cricket && dart.points ? `${dart.hit.label} -${dart.points}`
+      : !state.cricket && dart.points !== dart.hit.value ? `${dart.hit.label} +${dart.points}`
       : dart.hit.label;
     return el;
   }));

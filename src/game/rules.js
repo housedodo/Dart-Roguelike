@@ -1,18 +1,28 @@
-// Stage state and the 501 rules. Pure functions over a plain object.
-import { START_SCORE, STAGES, GOLD } from './config.js';
+// Stage state and the rules of 301/501/701 and cricket. Pure functions over a
+// plain object.
+import { MODES, STAGES, GOLD } from './config.js';
 import { SECTORS } from './board.js';
 import { modsFor } from './upgrades.js';
+import { HEAT, STREAK, FLASH_MULT, bigEvent, onSpot, rollSpot } from './heat.js';
+import { rollOrders, advanceOrders } from './orders.js';
 
-export function newStage(index, owned = {}, { dart = 'house', purse = 0 } = {}) {
+// `classic` turns off Heat, streaks, the flashing spot and gold orders.
+export function newStage(index, owned = {}, {
+  dart = 'house', purse = 0, mode = '501', house = 0, rng = Math.random, classic = false, orders,
+} = {}) {
   const stage = STAGES[index];
+  const game = MODES[mode];
   const mods = modsFor(owned, dart);
-  const score = START_SCORE - mods.headStart;
+  const cricket = mode === 'cricket';
+  const score = cricket ? game.numbers.length * game.marks : game.start - mods.headStart;
   return {
-    index, mods,
-    doubleOut: stage.doubleOut,
+    index, mode, mods, classic, house, rng,
+    cricket: cricket ? Object.fromEntries(game.numbers.map((n) => [n, game.marks])) : null,
+    doubleOut: !cricket && stage.doubleOut,
     score,
     visitStart: score,
-    dartsLeft: stage.darts + mods.extraDarts,
+    dartsLeft: game.darts[index] + mods.extraDarts,
+    budget: game.darts[index] + mods.extraDarts,
     visit: [],          // darts thrown in the current visit
     visitRaw: 0,        // board value of the visit, used for gold awards
     mercy: mods.mercy,
@@ -21,6 +31,11 @@ export function newStage(index, owned = {}, { dart = 'house', purse = 0 } = {}) 
     hatTricks: 0,       // darts won back this game, at most HAT_TRICK_LIMIT
     purse,              // gold held, for Heavy Purse
     visitPurse: purse,  // frozen for the turn, so finish hints stay exact
+    heat: 1,
+    streak: { number: null, count: 0 },
+    flash: null,        // the lit bed, on the third dart of each turn
+    lastFlash: null,
+    orders: classic ? [] : orders ?? rollOrders(rng),
     status: 'playing',  // 'playing' | 'won' | 'lost'
   };
 }
@@ -30,17 +45,41 @@ export const isNeighbour = (a, b) => {
   return SECTORS.includes(a) && SECTORS.includes(b) && (d === 1 || d === 19);
 };
 
-// What a hit is worth once effects apply, and which effects took part.
-// Percentages add together and are limited by mods.cap.
-export function scoreHit(state, hit, { dart = state.visit.length, last = state.lastNumber, hot = state.hot, explain = true } = {}) {
-  if (!hit.value) return { points: 0, sources: [] };
+export function canFinishOn(state, hit) {
+  if (!state.doubleOut) return true;
+  return hit.mult === 2 || (state.mods.masterOut && hit.mult === 3);
+}
+
+// May this many points be left after this hit?
+const legal = (state, left, hit) =>
+  left >= 0 && !(state.doubleOut && (left === 1 || (left === 0 && !canFinishOn(state, hit))));
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// What a hit is worth and what it does to Heat. The context describes the
+// moment of the throw, so the finish hint can look ahead without changing state.
+export function scoreHit(state, hit, {
+  dart = state.visit.length, last = state.lastNumber, hot = state.hot, heat = state.heat,
+  streak = state.streak, before = state.visit.map((d) => d.hit), left = state.score,
+  spot = state.flash, explain = true,
+} = {}) {
   const m = state.mods;
   const sources = [];
+  const note = (name) => { if (explain) sources.push(name); };
+  const neighbour = isNeighbour(hit.number, last);
+
+  // Streak: the same number again and again.
+  const same = hit.value > 0 && (hit.number === streak.number || (m.tentacles && isNeighbour(hit.number, streak.number)));
+  const count = same ? streak.count : 0;
+  const nextStreak = { number: hit.value ? hit.number : null, count: hit.value ? count + 1 : 0 };
+
+  if (!hit.value) {
+    return { points: 0, sources, heat: state.classic ? heat : 1, streak: nextStreak, event: null, flashed: false, chalked: false };
+  }
+
   let bonus = 1;
   let flat = 0;
-  const add = (amount, name) => { if (amount > 0) { bonus += amount; if (explain) sources.push(name); } };
-
-  const neighbour = isNeighbour(hit.number, last);
+  const add = (amount, name) => { if (amount > 0) { bonus += amount; note(name); } };
   if (dart === 2) add(m.thirdDart, 'Last Orders');
   if (hit.number === last || (m.tentacles && neighbour)) add(m.streak, 'On a Roll');
   if (neighbour) add(m.neighbour, 'Good Neighbours');
@@ -49,24 +88,50 @@ export function scoreHit(state, hit, { dart = state.visit.length, last = state.l
   add(m.allBonus, 'Glass Cannon');
   if (hit.ring === 'treble') {
     add(m.royal, 'Royal Seal');
-    if (m.trebleBonus) { flat += m.trebleBonus; if (explain) sources.push('Brass Trebles'); }
+    if (m.trebleBonus) { flat += m.trebleBonus; note('Brass Trebles'); }
   }
-  if (m.tentacles && neighbour) { flat += 5; if (explain) sources.push('Tentacles'); }
+  if (m.tentacles && neighbour) { flat += 5; note('Tentacles'); }
+
+  const event = state.classic ? null : bigEvent(before, hit);
+  let now = heat;
+  let flashed = false;
+  if (!state.classic) {
+    const run = Math.floor(count / STREAK.every) * STREAK.bonus;
+    if (run) { flat += run; note('Streak'); }
+    flat += state.house;
+    if (event) now = Math.min(HEAT.max, now * HEAT.events[event]);
+    flashed = onSpot(spot, hit);
+    if (now > 1) note('Heat');
+    if (flashed) note('Flash');
+  }
+
   // Rounded before flooring so 60 x 1.15 is 69, not 68.
-  return { points: Math.floor(Math.round((hit.value + flat) * Math.min(bonus, m.cap) * 100) / 100), sources };
+  let points = Math.floor(Math.round((hit.value + flat) * Math.min(bonus, m.cap) * now * (flashed ? FLASH_MULT : 1) * 100) / 100);
+  // Boosts never bust you: the chalker counts the plain bed instead.
+  let chalked = false;
+  if (!state.cricket && !state.classic && points !== hit.value && !legal(state, left - points, hit)) {
+    points = hit.value;
+    chalked = true;
+    sources.length = 0;
+  }
+  const nextHeat = state.classic ? heat : round2(Math.min(HEAT.max, now + (HEAT.gain[hit.ring] || 0)));
+  return { points, sources, heat: nextHeat, streak: nextStreak, event, flashed, chalked };
 }
 
 export const pointsFor = (state, hit, context) => scoreHit(state, hit, context).points;
+
+// Marks a hit takes off the cricket board, without applying them.
+function cricketMarks(state, hit, scored) {
+  const open = hit.value ? state.cricket[hit.number] ?? 0 : 0;
+  if (!open) return 0;
+  const marks = (hit.mult + (scored.heat >= 2 ? 1 : 0)) * (scored.flashed ? FLASH_MULT : 1);
+  return Math.min(open, marks);
+}
 
 // The hand settings for the next dart.
 export function handMods(state) {
   const m = state.mods;
   return { sway: m.sway - m.tailwind * state.visit.length, scatter: m.scatter, holdTime: m.holdTime };
-}
-
-export function canFinishOn(state, hit) {
-  if (!state.doubleOut) return true;
-  return hit.mult === 2 || (state.mods.masterOut && hit.mult === 3);
 }
 
 const HAT_TRICK_LIMIT = 3;
@@ -85,9 +150,19 @@ export function throwDart(state, hit) {
     state.visitRaw = 0;
     state.visitPurse = state.purse;
   }
-  const { points, sources } = scoreHit(state, hit);
+  const scored = scoreHit(state, hit);
+  const { sources, event, flashed, chalked } = scored;
+  const marks = state.cricket ? cricketMarks(state, hit, scored) : 0;
+  const points = state.cricket ? marks : scored.points;
   const left = state.score - points;
-  const result = { hit, points, sources, gold: 0, awards: [], bust: false, mercy: false, hatTrick: false, visitOver: false };
+  const result = { hit, points, sources, event, flashed, chalked, gold: 0, awards: [], orders: [], bust: false, mercy: false, hatTrick: false, visitOver: false };
+  if (marks) state.cricket[hit.number] -= marks;
+  state.heat = scored.heat;
+  state.streak = scored.streak;
+  if (state.flash) {
+    state.lastFlash = state.flash;
+    state.flash = null;
+  }
 
   state.dartsLeft -= 1;
   state.visit.push({ hit, points });
@@ -100,11 +175,12 @@ export function throwDart(state, hit) {
     : GOLD[hit.ring] || 0;
   if (hit.ring === 'treble' || hit.ring === 'double') hitGold += state.mods.plunder;
 
-  const bust = left < 0 || (state.doubleOut && (left === 1 || (left === 0 && !canFinishOn(state, hit))));
+  const bust = !state.cricket && !legal(state, left, hit);
   if (bust) {
     result.bust = true;
     result.visitOver = true;
     state.score = state.visitStart;
+    state.heat = 1;
     if (state.mercy > 0) {
       state.mercy -= 1;
       result.mercy = true;
@@ -131,7 +207,8 @@ export function throwDart(state, hit) {
     else if (raw >= 100) result.awards.push({ name: 'Ton', gold: GOLD.ton });
   }
 
-  const earned = hitGold + result.awards.reduce((sum, a) => sum + a.gold, 0);
+  result.orders = advanceOrders(state.orders, hit, state.visit.map((d) => d.hit));
+  const earned = hitGold + [...result.awards, ...result.orders].reduce((sum, a) => sum + a.gold, 0);
   result.gold = Math.round(earned * (1 + state.mods.goldBonus));
 
   state.purse += result.gold;
@@ -139,15 +216,22 @@ export function throwDart(state, hit) {
   if (state.score === 0) {
     state.status = 'won';
     result.visitOver = true;
-    result.clearGold = GOLD.stageClear + GOLD.perSpareDart * state.dartsLeft;
+    result.clearGold = GOLD.stageClear + Math.floor(GOLD.perSpareDart * state.dartsLeft);
   } else if (state.dartsLeft === 0) {
     state.status = 'lost';
     result.visitOver = true;
+  }
+  // The spot lights up for the third dart of every turn.
+  if (!state.classic && state.status === 'playing' && !result.visitOver && state.visit.length === 2) {
+    state.flash = rollSpot(state.rng, state.lastFlash);
   }
   return result;
 }
 
 export function endVisit(state) {
+  // A turn with nothing hot in it lets the Heat cool halfway.
+  if (!state.visit.some((d) => HEAT.gain[d.hit.ring])) state.heat = round2(1 + (state.heat - 1) / 2);
+  state.flash = null;
   state.visit = [];
   state.visitRaw = 0;
 }

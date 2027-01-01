@@ -1,8 +1,8 @@
 # Last Orders: 501
 
 A first-person, low-poly darts roguelike in The Soggy Barrel, a worn,
-candlelit pub, for mouse and keyboard. Walk the room, clear 501 in five games with fewer darts
-each time, and buy upgrades in between.
+candlelit pub, for mouse and keyboard. Walk the room and win five games (301, 501, 701 or
+cricket) with fewer darts each time, buying upgrades in between.
 
 The whole game happens in this one pub: the dartboard ahead, the dart wall and
 upgrade table on the right, the bar and barkeep on the left (drinks have no
@@ -33,15 +33,29 @@ npm run balance   # simulated test rounds: effects, darts, combos (takes a while
   between games too.
 - Upgrades and darts are lost when a run ends.
 
+## Heat and friends
+
+- **Heat** (x1 to x5) multiplies scores. Trebles, doubles and bulls raise it;
+  a miss puts it out. 180, Shanghai and Big Fish multiply it.
+- **Streak:** the same number three times running pays +5 a dart, then +10.
+- **Flash:** one bed lights up for each third dart and pays x4.
+- **Run bonus:** every run rolls +1 to +5 on every dart.
+- **Gold orders:** three small-number goals a game, paid in gold.
+- A boost never busts you: the dart counts at its plain value instead.
+
+The brief for the Godot version is in `docs/GODOT_PROMPT.md`.
+
 ## Where to change things
 
 | What | File |
 |---|---|
-| Stages, dart budgets, wobble, gold | `src/game/config.js` |
+| Game types, dart budgets, wobble, gold | `src/game/config.js` |
 | Upgrades | `src/game/upgrades.js` |
 | Dart powers | `src/game/dartEffects.js` |
 | Simulated player | `tools/sim.mjs` |
-| 501 rules | `src/game/rules.js` |
+| Scoring rules | `src/game/rules.js` |
+| Heat, streaks, flashing spot | `src/game/heat.js` |
+| Gold orders | `src/game/orders.js` |
 | Board sizes and hit detection | `src/game/board.js` |
 | The room and where things stand | `src/scene/tavern.js`, `src/scene/room.js` |
 | Barkeep, regulars, bar and pub furniture | `src/scene/pub.js` |

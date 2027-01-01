@@ -4,7 +4,10 @@ import '@fontsource/vt323/latin-400.css';
 import '../styles/tavern.css';
 import '../styles/game.css';
 
-import { STAGES, BULL_HEIGHT, THROW_DISTANCE } from './game/config.js';
+import { STAGES, MODES, rollModes, BULL_HEIGHT, THROW_DISTANCE } from './game/config.js';
+import { rollHouseBonus } from './game/heat.js';
+import { rollOrders } from './game/orders.js';
+import { HEAT } from './game/heat.js';
 import { boardGeometry, scoreAt } from './game/board.js';
 import { newStage, throwDart, endVisit, handMods } from './game/rules.js';
 import { DART_EFFECTS } from './game/dartEffects.js';
@@ -80,7 +83,7 @@ scene.add(room, tavern.group, board.group);
 const hand = createHand();
 
 // ---------- Run state ----------
-let run;       // { stageIndex, owned, gold, shop, darts, equipped }
+let run;       // { stageIndex, modes, house, orders, owned, gold, shop, darts, equipped }
 let state;     // current stage from rules.js
 let geometry;
 let view = 'roam';    // 'roam' | 'going' | 'line' | 'returning'
@@ -95,7 +98,8 @@ let timers = [];
 
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 // A stage has started once a dart has been thrown.
-const started = () => state.dartsLeft < STAGES[run.stageIndex].darts + state.mods.extraDarts || state.visit.length > 0;
+const started = () => state.dartsLeft < state.budget || state.visit.length > 0;
+const mode = () => run.modes[run.stageIndex];
 
 const player = createPlayer({
   canvas, colliders: tavern.colliders, bounds: tavern.bounds,
@@ -162,11 +166,11 @@ function hud() {
     state, stage: STAGES[run.stageIndex], stageIndex: run.stageIndex, stageCount: STAGES.length,
     gold: run.gold, owned: run.owned, upgrades: UPGRADES, hint,
   });
-  const budget = STAGES[run.stageIndex].darts + state.mods.extraDarts;
   chalkboard.draw({
-    title: `501 - ${run.stageIndex + 1}/${STAGES.length}`,
+    title: `${MODES[mode()].title} - ${run.stageIndex + 1}/${STAGES.length}`,
     score: state.score,
-    turn: Math.max(1, Math.ceil((budget - state.dartsLeft) / 3) + (state.visit.length ? 0 : 1)),
+    cricket: state.cricket,
+    turn: Math.max(1, Math.ceil((state.budget - state.dartsLeft) / 3) + (state.visit.length ? 0 : 1)),
     darts: state.dartsLeft,
     doubleOut: state.doubleOut,
   });
@@ -180,9 +184,14 @@ function clearDarts() {
 // Set up the stage (also after buying, so upgrades apply before the first dart).
 function prepareStage() {
   clearDarts();
-  state = newStage(run.stageIndex, run.owned, { dart: run.equipped, purse: run.gold });
+  state = newStage(run.stageIndex, run.owned, {
+    dart: run.equipped, purse: run.gold, mode: mode(), house: run.house,
+    // Buying something must not reroll the orders.
+    orders: run.orders.map((o) => ({ ...o, progress: 0, done: false })),
+  });
   geometry = boardGeometry(state.mods);
   board.setGeometry(geometry);
+  board.setFlash(null);
   outlineBoard();
   thrower.setMods(handMods(state));
   hint = checkout(state);
@@ -358,20 +367,28 @@ function land(impact) {
   run.gold += result.gold;
   sfx.thud();
 
+  board.setFlash(state.flash);
+  if (state.flash) callout('The spot is lit: x4', 'combo');
+  if (result.event) { callout(`${result.event}! Heat x${HEAT.events[result.event]}`, 'mult'); sfx.ton(); }
+  if (result.flashed) { callout('Flash x4!', 'mult'); sfx.ton(); }
+  for (const order of result.orders) { callout(`${order.name} +${order.gold}g`, 'mult'); sfx.buy(); }
+
   if (result.bust) {
     callout('Bust!', 'bust');
     if (result.mercy) callout('Barkeep’s mercy', 'mult');
     sfx.bust();
   } else {
-    callout(hit.ring === 'treble' ? `Treble ${hit.number}`
+    if (state.cricket) callout(result.points ? `${result.points} ${result.points > 1 ? 'marks' : 'mark'}` : 'No mark', result.points ? 'mult' : '');
+    else callout(hit.ring === 'treble' ? `Treble ${hit.number}`
       : hit.ring === 'double' ? `Double ${hit.number}`
       : hit.value ? `${result.points}` : 'Miss', hit.mult > 1 ? 'mult' : '');
     // Name the effects that fired, so combos are visible.
-    if (result.sources.length) {
+    if (result.chalked) callout('Too hot: counted plain', 'combo');
+    if (result.sources.length && !state.cricket) {
       callout(`${result.sources.length > 1 ? 'Combo: ' : ''}${result.sources.join(' + ')} (+${result.points - hit.value})`, 'combo');
     }
     if (hit.ring === 'treble' || hit.ring === 'bull') sfx.treble();
-    for (const award of result.awards) { callout(award.name, 'mult'); sfx.ton(); }
+    for (const award of result.awards) { if (award.name !== result.event + '!') callout(award.name, 'mult'); sfx.ton(); }
   }
   if (result.hatTrick) { callout('Hat Trick! +1 dart', 'mult'); sfx.ton(); }
   if (result.gold) callout(`+${result.gold} gold`, 'mult');
@@ -390,6 +407,7 @@ function land(impact) {
     later(1200, () => {
       clearDarts();
       endVisit(state);
+      board.setFlash(null);
       thrower.setMods(handMods(state));
       hint = checkout(state);
       hud();
@@ -411,18 +429,18 @@ function stageWon(clearGold) {
     return;
   }
   run.stageIndex += 1;
+  run.orders = rollOrders(Math.random);
   run.shop = { offers: rollShop(run.owned), sold: new Set(), rerollCost: 3 };
   stepBack();
   prepareStage();
-  const next = STAGES[run.stageIndex];
   callout(`Game won +${clearGold} gold`, 'mult');
-  callout(`Next: ${next.darts} darts${next.doubleOut ? ', double out' : ''}`);
+  callout(`Next: ${MODES[mode()].title}, ${state.budget} darts${state.doubleOut ? ', double out' : ''}`);
 }
 
 function gameOver() {
   screen('over', {
     title: 'Last orders!',
-    lines: [`Out of darts with ${state.score} to go.`, `You reached game ${run.stageIndex + 1} of ${STAGES.length}.`],
+    lines: [`Out of darts with ${state.score} ${state.cricket ? 'marks' : 'points'} to go.`, `You reached game ${run.stageIndex + 1} of ${STAGES.length}.`],
     action: 'Try again', onAction: newRun,
   });
 }
@@ -438,14 +456,16 @@ function newRun() {
   thrower.cancel();
   player.reset();
   run = {
-    stageIndex: 0, owned: {}, gold: 0, equipped: 'house', darts: new Set(['house']),
+    stageIndex: 0, modes: rollModes(), house: rollHouseBonus(), orders: rollOrders(Math.random),
+    owned: {}, gold: 0, equipped: 'house', darts: new Set(['house']),
     shop: { offers: rollShop({}), sold: new Set(), rerollCost: 3 },
   };
   hand.setDart('house');
   prepareStage();
   screen('title', {
     title: 'Last Orders: 501',
-    lines: ['Five games of 501. Fewer darts every time.',
+    lines: [`Tonight: ${run.modes.map((m) => MODES[m].title).join(', ')}. Every dart gets <b>+${run.house}</b>.`,
+      'Trebles, doubles and bulls build <b>Heat</b>, which multiplies your score. A miss puts it out.',
       'Walk with <b>W A S D</b>, look with the mouse, press <b>E</b> to use things.',
       'At the line: point to aim, <b>hold</b> to steady your hand, <b>release</b> to throw. Right-click cancels, <b>E</b> steps back.',
       'Upgrades and darts are on the right, the bar is on the left.'],
@@ -498,7 +518,7 @@ renderer.setAnimationLoop(() => {
       view = 'line';
       outlineBoard();
       const stage = STAGES[run.stageIndex];
-      if (!started()) callout(stage.name, 'mult');
+      if (!started()) callout(`${stage.name}: ${MODES[mode()].title}`, 'mult');
     }
   } else if (view === 'returning') {
     blend = Math.max(0, blend - dt / 0.5);
@@ -516,6 +536,7 @@ renderer.setAnimationLoop(() => {
   thrower.update(dt);
   fly(dt);
   updateRoom(time);
+  board.pulse(time);
   tavern.update(time, player.position);
 
   const aiming = view === 'line' && !busy && !menu;

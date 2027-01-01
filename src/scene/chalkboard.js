@@ -24,7 +24,7 @@ export function createChalkboard() {
     group.add(box(w, h, 0.022, wood, x, y, 0.01));
   }
 
-  function draw({ title, score, turn, darts, doubleOut }) {
+  function draw({ title, score, turn, darts, doubleOut, cricket }) {
     const c = map.image.getContext('2d');
     c.fillStyle = '#1b211f';
     c.fillRect(0, 0, W, H);
@@ -40,8 +40,20 @@ export function createChalkboard() {
     };
     const rule = (y) => { c.fillStyle = '#b9b5a6'; c.fillRect(6, y, W - 12, 1); };
     text(title, 10, 8, '#d0ccbc');
-    text(String(score), 33, 24);
-    rule(38);
+    if (cricket) {
+      // Three columns of numbers, each with the marks still needed beside it.
+      [20, 19, 18, 17, 16, 15, 25].forEach((n, i) => {
+        const x = 4 + Math.floor(i / 3) * 27;
+        const y = 20 + (i % 3) * 9;
+        c.fillStyle = cricket[n] ? '#f0ecdc' : '#8a877c';
+        c.font = '8px Silkscreen, monospace';
+        c.textAlign = 'left';
+        c.fillText(n === 25 ? 'B' : String(n), x, y);
+        for (let m = 0; m < cricket[n]; m++) c.fillRect(x + 13 + m * 4, y - 6, 2, 6);
+        if (!cricket[n]) c.fillRect(x - 1, y - 3, 24, 1);
+      });
+    } else text(String(score), 33, 24);
+    rule(40);
 
     // Tallies: groups of five, the fifth stroke crossing the other four.
     c.fillStyle = '#f0ecdc';
@@ -49,6 +61,7 @@ export function createChalkboard() {
       const group5 = Math.floor(i / 5);
       const x = 6 + (group5 % 3) * 25;
       const y = 43 + Math.floor(group5 / 3) * 16;
+      if (y > 76) break;
       if (i % 5 < 4) c.fillRect(x + (i % 5) * 5, y, 2, 12);
       else for (let n = 0; n < 20; n++) c.fillRect(x - 1 + n, y + 10 - Math.round(n * 0.4), 1, 2);
     }

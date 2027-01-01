@@ -69,3 +69,21 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 .panel:has(.tavern-card--dart) { width: min(920px, 94vw); max-width: none; }
 .tavern-card--slim.tavern-card--dart { width: 196px; min-height: 0; gap: 3px; font-size: 16px; line-height: 1.05; padding-block: 8px; }
 .tavern-card--dart img { height: 30px; object-fit: cover; }
+
+/* Heat meter and gold orders, shown both walking and at the line. */
+#heat { position: absolute; top: 112px; left: 10px; z-index: 3; width: 150px; padding: 8px 14px; background: var(--brass-deep); border: 2px solid var(--brass); box-shadow: var(--shadow-step); text-shadow: var(--shadow-text); font-size: 13px; }
+#heat b { font-weight: normal; color: var(--text); }
+#heat div { height: 8px; margin: 5px 0 4px; background: var(--void); }
+#heat i { display: block; height: 100%; width: 0; background: var(--gold); }
+#heat[data-level='high'] i { background: var(--danger); }
+#heat[data-level='high'] b { color: var(--danger); }
+#heat small { display: block; min-height: 13px; font-size: 10px; color: var(--win); }
+#heat #house { color: var(--text-muted); }
+#app[data-view='line'] #heat { top: 10px; }
+
+#orders { position: absolute; bottom: 62px; right: 10px; z-index: 3; width: 190px; display: flex; flex-direction: column; gap: 6px; }
+#orders > div { padding: 6px 10px; background: var(--brass-deep); border: 2px solid var(--brass); text-shadow: var(--shadow-text); }
+#orders b { display: flex; justify-content: space-between; gap: 6px; font-weight: normal; font-size: 10px; color: var(--text); }
+#orders i { font-style: normal; color: var(--gold); }
+#orders span { font: 16px/1.05 var(--font-body); color: var(--text-muted); }
+#orders .done { opacity: 0.45; }

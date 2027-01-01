@@ -1,16 +1,32 @@
 // All tuning numbers live here, so balancing never means hunting through the code.
 
-export const START_SCORE = 501;
-
-// Every game is played at the same pub, The Soggy Barrel.
-// Add a stage by appending a line. Darts should stay a multiple of 3 (one visit).
+// The five games of a run. The dart budget depends on which game gets chalked
+// up; cricket counts marks instead of points.
 export const STAGES = [
-  { name: 'Warm-up', darts: 30, doubleOut: false },
-  { name: 'House Rules', darts: 27, doubleOut: false },
-  { name: 'Regulars’ Night', darts: 24, doubleOut: false },
-  { name: 'Pub League', darts: 21, doubleOut: true },
-  { name: 'The Captain’s Table', darts: 18, doubleOut: true },
+  { name: 'Warm-up', doubleOut: false },
+  { name: 'House Rules', doubleOut: false },
+  { name: 'Regulars’ Night', doubleOut: false },
+  { name: 'Pub League', doubleOut: true },
+  { name: 'The Captain’s Table', doubleOut: true },
 ];
+
+export const MODES = {
+  301: { title: '301', start: 301, darts: [21, 15, 12, 12, 9] },
+  501: { title: '501', start: 501, darts: [30, 24, 21, 18, 15] },
+  701: { title: '701', start: 701, darts: [36, 30, 27, 24, 21] },
+  cricket: { title: 'Cricket', numbers: [20, 19, 18, 17, 16, 15, 25], marks: 3, darts: [39, 33, 27, 24, 21] },
+};
+
+// A short game to open, then anything, with no cricket twice running.
+export function rollModes(rng = Math.random) {
+  const pick = (pool) => pool[Math.floor(rng() * pool.length)];
+  const modes = [pick(['301', '501'])];
+  while (modes.length < STAGES.length) {
+    const next = pick(['501', '501', '301', '701', 'cricket']);
+    if (next !== 'cricket' || modes.at(-1) !== 'cricket') modes.push(next);
+  }
+  return modes;
+}
 
 // Real-world setup, in metres: bull height 1.73, throwing line 2.37.
 export const BULL_HEIGHT = 1.73;
@@ -30,9 +46,9 @@ export const THROW = {
 // Gold is paid for what the dart physically hit, never for boosted points,
 // so score upgrades cannot snowball the economy.
 export const GOLD = {
-  double: 2, treble: 3, outerBull: 2, bull: 6,
-  ton: 4, tonForty: 8, maximum: 15,
-  stageClear: 14, perSpareDart: 1,
+  double: 1, treble: 2, outerBull: 1, bull: 4,
+  ton: 3, tonForty: 6, maximum: 12,
+  stageClear: 6, perSpareDart: 0.5,
 };
 
 // Hard ceiling on the combined percentage bonus of a single dart.

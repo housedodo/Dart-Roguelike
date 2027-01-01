@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boardGeometry, scoreAt, targetPoint, SECTORS } from '../src/game/board.js';
-import { newStage, throwDart, endVisit, handMods } from '../src/game/rules.js';
+import { newStage as stageWith, throwDart, endVisit, handMods } from '../src/game/rules.js';
 import { checkout } from '../src/game/checkout.js';
 import { UPGRADES, modsFor, rollShop } from '../src/game/upgrades.js';
 
+// The older tests check the base rules, without Heat and friends.
+const newStage = (i, owned, options) => stageWith(i, owned, { classic: true, ...options });
 const g = boardGeometry();
 const bed = (number, ring) => {
   const p = targetPoint(number, ring, g);
@@ -31,7 +33,7 @@ test('a perfect nine-darter wins a double-out stage', () => {
     if (last.visitOver && s.status === 'playing') endVisit(s);
   }
   assert.equal(s.status, 'won');
-  assert.equal(last.clearGold, 14 + (21 - 9));
+  assert.equal(last.clearGold, 6 + Math.floor((18 - 9) / 2));
 });
 
 test('bust restores the score and forfeits the visit', () => {
@@ -69,7 +71,7 @@ test('gold follows the board, not the boosted points', () => {
   const s = newStage(0, { brassTreble: 3 });
   const r = throwDart(s, bed(20, 'treble'));
   assert.equal(r.points, 72);
-  assert.equal(r.gold, 3);
+  assert.equal(r.gold, 2);
 });
 
 test('stage is lost when the darts run out', () => {
@@ -135,7 +137,7 @@ test('Heavy Purse is fixed for the turn and capped', () => {
 });
 
 test('dart powers: plunder, reel in, glass cannon, tailwind', () => {
-  assert.equal(play(newStage(0, {}, { dart: 'corsair' }), [20, 'double'])[0].gold, 4);
+  assert.equal(play(newStage(0, {}, { dart: 'corsair' }), [20, 'double'])[0].gold, 3);
   const h = boardGeometry(modsFor({}, 'harpoon'));
   assert.equal(scoreAt(0, h.doubleIn - 2, h).ring, 'double');
   assert.equal(scoreAt(0, h.doubleOut + 2, h).ring, 'double');
