@@ -89,7 +89,7 @@ function boardLamp() {
   spot.shadow.mapSize.set(1024, 1024);
   spot.shadow.camera.near = 0.1;
   spot.shadow.camera.far = 2;
-  spot.shadow.bias = -0.0015;
+  spot.shadow.bias = -0.0005; // small enough for the board’s tile relief
   return { parts: [g, beam, spot, spot.target], glow, spot };
 }
 
@@ -183,7 +183,7 @@ function wall(room) {
 }
 
 function shelf(room) {
-  const y = H - 0.296;
+  const y = H - 0.338; // low enough to clear an enlarged board
   const wood = woodMaterial('#6e4025', { horizontal: true });
   room.add(box(0.94, 0.026, 0.15, wood, 0.12, y, 0.005));
   room.add(box(0.94, 0.02, 0.012, wood, 0.12, y - 0.02, 0.07));
@@ -191,14 +191,14 @@ function shelf(room) {
 
   const top = y + 0.013;
   room.add(mug(-0.255, top, 0.02), spareDarts(-0.1, top, 0.025));
-  room.add(bottle(0.14, top, 0.0, 0x7a1f28), bottle(0.185, top, -0.005, 0x1f6b3e));
-  room.add(cyl(0.034, 0.038, 0.01, 8, 0xa87a2c, 0.262, top + 0.005, 0.02));
-  room.add(cyl(0.013, 0.014, 0.058, 7, 0xf5e6c8, 0.262, top + 0.039, 0.02,));
-  const flame = lit(new THREE.ConeGeometry(0.009, 0.032, 5), 0xffe08a, 0.262, top + 0.088, 0.02);
+  room.add(bottle(0.165, top, 0.0, 0x7a1f28), bottle(0.21, top, -0.005, 0x1f6b3e));
+  room.add(cyl(0.034, 0.038, 0.01, 8, 0xa87a2c, 0.268, top + 0.005, 0.02));
+  room.add(cyl(0.013, 0.014, 0.058, 7, 0xf5e6c8, 0.268, top + 0.039, 0.02,));
+  const flame = lit(new THREE.ConeGeometry(0.009, 0.032, 5), 0xffe08a, 0.268, top + 0.088, 0.02);
   const glow = glowSprite(0.17, 0.85);
-  glow.position.set(0.262, top + 0.09, 0.03);
+  glow.position.set(0.268, top + 0.09, 0.03);
   const light = new THREE.PointLight(0xff9a3c, 0.05, 0.8, 2);
-  light.position.set(0.262, top + 0.1, 0.06);
+  light.position.set(0.268, top + 0.1, 0.06);
   room.add(flame, glow, light);
   return { flame, glow, light };
 }

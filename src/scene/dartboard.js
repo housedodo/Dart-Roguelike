@@ -1,86 +1,52 @@
-// Low-poly dartboard. The face is painted from the same geometry the rules
-// use, so upgrades that change ring sizes are always drawn truthfully.
+// The board used in the game: design E, Carved Tiles. It is rebuilt whenever
+// upgrades change the ring sizes, so what you see is what scores.
 import * as THREE from 'three';
-import { SECTORS } from '../game/board.js';
-import { mat, mesh, canvasTexture } from './lowpoly.js';
+import { DESIGNS, buildBoard } from './board-designs.js';
 
 const MM = 0.001;
-const RIM = 225;
-const TEXTURE = 512; // outer radius of the board including the number ring, in mm
+export const BOARD_DESIGN = DESIGNS.find((d) => d.id === 'E');
+const BACKBOARD_Z = -0.044;
 
-function paint(c, size, g) {
-  const px = (mm) => mm / (RIM * Math.min(1, g.doubleOut / 170)) * (size / 2);
-  const mid = size / 2;
-  const disc = (r, color) => {
-    c.fillStyle = color;
-    c.beginPath(); c.arc(mid, mid, px(r), 0, Math.PI * 2); c.fill();
-  };
-  const scale = g.doubleOut / 170; // the number ring grows with the board
-  disc(RIM * 1.2, '#14100c');
-
-  SECTORS.forEach((number, i) => {
-    const from = -Math.PI / 2 + i * Math.PI / 10 - Math.PI / 20;
-    const to = from + Math.PI / 10;
-    const dark = i % 2 === 0;
-    const ring = (inner, outer, color) => {
-      c.fillStyle = color;
-      c.beginPath();
-      c.arc(mid, mid, px(outer), from, to);
-      c.arc(mid, mid, px(inner), to, from, true);
-      c.fill();
-    };
-    const single = dark ? '#1c1613' : '#ecdcb2';
-    const special = dark ? '#cf3a2c' : '#259455';
-    ring(g.outerBull, g.doubleOut, single);
-    ring(g.trebleIn, g.trebleOut, special);
-    ring(g.doubleIn, g.doubleOut, special);
-
-    const a = i * Math.PI / 10;
-    c.fillStyle = '#f5e6c8';
-    c.font = `${px(29)}px Silkscreen, monospace`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(number, mid + Math.sin(a) * px(194 * scale), mid - Math.cos(a) * px(194 * scale));
+function dispose(object) {
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    child.geometry.dispose();
+    child.material.map?.dispose();
+    child.material.dispose();
   });
-
-  // Wires
-  c.strokeStyle = '#a9a08c';
-  c.lineWidth = 1;
-  for (const r of [g.outerBull, g.trebleIn, g.trebleOut, g.doubleIn, g.doubleOut]) {
-    c.beginPath(); c.arc(mid, mid, px(r), 0, Math.PI * 2); c.stroke();
-  }
-  for (let i = 0; i < 20; i++) {
-    const a = i * Math.PI / 10 + Math.PI / 20;
-    c.beginPath();
-    c.moveTo(mid + Math.sin(a) * px(g.outerBull), mid - Math.cos(a) * px(g.outerBull));
-    c.lineTo(mid + Math.sin(a) * px(g.doubleOut), mid - Math.cos(a) * px(g.doubleOut));
-    c.stroke();
-  }
-  disc(g.outerBull, '#1f8a4c');
-  disc(g.bull, '#c0342a');
 }
 
-export function createDartboard() {
+export function createDartboard(design = BOARD_DESIGN) {
   const group = new THREE.Group();
-  // Twenty flat sides, with a corner between each pair of numbers.
-  const face = mesh(new THREE.CircleGeometry(RIM * MM, 20, Math.PI / 20),
-    new THREE.MeshLambertMaterial({ emissive: 0xffffff, emissiveIntensity: 0.12 }), 0, 0, 0);
-  face.castShadow = false;
-  const body = mesh(new THREE.CylinderGeometry(RIM * MM, RIM * MM, 0.038, 20, 1, false, Math.PI / 20),
-    mat(0x14100c), 0, 0, -0.022);
-  body.rotation.x = Math.PI / 2;
-  group.add(body, face);
+  let board;
+  let geometry;
 
   function setGeometry(g) {
-    face.material.map?.dispose();
-    face.material.map = canvasTexture(TEXTURE, TEXTURE, (c, s) => paint(c, s, g));
-    face.material.map.anisotropy = 4;
-    face.material.emissiveMap = face.material.map;
-    face.material.needsUpdate = true;
-    const scale = Math.min(1, g.doubleOut / 170);
-    body.scale.set(scale, 1, scale);
-    face.scale.setScalar(scale);
+    geometry = g;
+    if (board) {
+      group.remove(board);
+      dispose(board);
+    }
+    board = buildBoard(g, design);
+    group.add(board);
   }
 
-  return { group, setGeometry };
+  // How far forward the surface is at a point (millimetres from the bull), so
+  // darts stick into the tiles, the rim or the backboard behind.
+  function surfaceZ(x, y) {
+    const r = Math.hypot(x, y);
+    const g = geometry;
+    const scale = g.doubleOut / 170;
+    if (r > 225 * scale) return BACKBOARD_Z;
+    if (r > g.doubleOut) return 0.002;
+    if (r <= g.bull) return (design.bull + 3) * MM;
+    if (r <= g.outerBull) return design.bull * MM;
+    const special = (r >= g.trebleIn && r <= g.trebleOut) || r >= g.doubleIn;
+    return (special ? design.special : design.single) * MM;
+  }
+
+  // The radius of the whole board in metres.
+  const radius = () => 225 * (geometry.doubleOut / 170) * MM;
+
+  return { group, setGeometry, surfaceZ, radius, design };
 }

@@ -10,7 +10,7 @@ import { newStage, throwDart, endVisit } from './game/rules.js';
 import { checkout } from './game/checkout.js';
 import { UPGRADES, rollShop } from './game/upgrades.js';
 import { buildRoom } from './scene/room.js';
-import { createDartboard } from './scene/dartboard.js';
+import { createDartboard, BOARD_DESIGN } from './scene/dartboard.js';
 import { createDart } from './scene/dart.js';
 import { createHand } from './scene/hand.js';
 import { createPostFx } from './scene/postfx.js';
@@ -62,12 +62,20 @@ function resize() {
   hand.resize(camera.aspect);
   // When the chalkboard is in view it replaces the HTML score box.
   document.getElementById('app').classList.toggle('chalk-visible', height * camera.aspect >= 1.18);
+  outlineBoard();
+}
+
+function outlineBoard() {
+  if (!geometry) return;
+  const pixels = renderer.domElement.height / (2 * THROW_DISTANCE * Math.tan(camera.fov * Math.PI / 360));
+  postfx.setDetail(0.5, 0.5, board.radius() * pixels, BOARD_DESIGN.outline);
 }
 window.addEventListener('resize', resize);
 
 // Screen pixel -> millimetres on the board plane, and back.
 const ray = new THREE.Raycaster();
-const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const FACE_Z = BOARD_DESIGN.single / 1000; // aim at the tiles, not the board body
+const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -FACE_Z);
 const tmp = new THREE.Vector3();
 function toBoard(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -78,7 +86,7 @@ function toBoard(clientX, clientY) {
   return { x: tmp.x * 1000, y: (tmp.y - BULL_HEIGHT) * 1000 };
 }
 function toScreen(x, y) {
-  tmp.set(x / 1000, BULL_HEIGHT + y / 1000, 0).project(camera);
+  tmp.set(x / 1000, BULL_HEIGHT + y / 1000, FACE_Z).project(camera);
   return [(tmp.x + 1) / 2 * canvas.clientWidth, (1 - tmp.y) / 2 * canvas.clientHeight];
 }
 
@@ -136,6 +144,7 @@ function startStage() {
   state = newStage(run.stageIndex, run.owned);
   geometry = boardGeometry(state.mods);
   board.setGeometry(geometry);
+  outlineBoard();
   thrower.setMods(state.mods);
   hint = checkout(state);
   hud();
@@ -175,7 +184,8 @@ function launch(impact) {
   hand.flick();
   sfx.throw();
   const dart = createDart();
-  const to = new THREE.Vector3(impact.x / 1000, BULL_HEIGHT + impact.y / 1000, -0.006);
+  const to = new THREE.Vector3(impact.x / 1000, BULL_HEIGHT + impact.y / 1000,
+    board.surfaceZ(impact.x, impact.y) - 0.004); // the point sinks in a little
   const from = new THREE.Vector3(0.09, BULL_HEIGHT - 0.14, THROW_DISTANCE - 0.55);
   dart.position.copy(from);
   scene.add(dart);
@@ -361,8 +371,5 @@ renderer.setAnimationLoop(() => {
 
 resize();
 newRun();
-// Canvas textures need the pixel font, which loads after the first frame.
-document.fonts.load('16px Silkscreen').then(() => {
-  board.setGeometry(geometry);
-  drawChalk();
-});
+// The chalkboard needs the pixel font, which loads after the first frame.
+document.fonts.load('16px Silkscreen').then(drawChalk);
