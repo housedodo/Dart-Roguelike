@@ -130,22 +130,12 @@ func _people() -> void:
 
 
 func _bar_fittings() -> void:
-	# Beer pumps with painted badges.
-	box(0.1, 0.03, 0.5, BRASS, -2.02, 1.13, 2.55)
-	var badges := [Color("8a2a20"), Color("1f6b3e"), Color("2f4a8a")]
-	for i in 3:
-		var z := 2.38 + i * 0.17
-		cyl(0.022, 0.028, 0.07, 8, BRASS, -2.02, 1.18, z)
-		cyl(0.016, 0.011, 0.17, 8, DARK, -2.02, 1.3, z)
-		box(0.025, 0.07, 0.055, badges[i], -2.0, 1.34, z)
-		ball(0.018, BRASS, -2.02, 1.4, z)
-	# Drip tray, pints, clean glasses and a bar towel.
-	box(0.2, 0.012, 0.6, IRON, -2.02, 1.122, 2.55)
-	for z in [1.6, 3.55, 3.85]:
+	# Pints, clean glasses and a bar towel. The taps are in bar.gd.
+	for z in [1.6, 3.78, 3.98]:
 		_pint(-1.98, 1.115, z)
 	for i in 6:
 		cyl(0.025, 0.02, 0.07, 7, GLASS, -2.24, 1.15, 1.45 + i * 0.07)
-	box(0.3, 0.008, 0.2, RED, -2.03, 1.12, 3.15)
+	box(0.3, 0.008, 0.16, RED, -2.03, 1.12, 3.16)
 	# A rack of hanging glasses over the counter.
 	for x in [-2.18, -1.98]:
 		box(0.03, 0.03, 2.3, DARK, x, 2.8, 2.9)

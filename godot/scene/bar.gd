@@ -1,0 +1,204 @@
+## Where drinks are made: the chalk menu behind the counter, a tap for each
+## beer and cider, bottles for the rum and port, and the coffee machine. The
+## customer's side of the counter is towards +x.
+extends "res://scene/props.gd"
+
+const Drinks := preload("res://game/drinks.gd")
+
+signal poured
+
+const TOP := 1.115     # the counter
+const GLASS_X := -1.97  # where a glass stands to be filled
+const BOARD := Vector3(-2.72, 1.93, 2.9)
+const BOARD_SIZE := Vector2(1.6, 0.86)  # along the wall, and up
+## Which drinks come from where, and how far along the counter.
+const TAPS := {"ale": 2.42, "stout": 2.66, "scrumpy": 2.9}
+const BOTTLES := {"port": 2.0, "rum": 2.18}
+const COFFEE_Z := 3.42
+## Five by five pictures for the tap handles.
+const LOGOS := {
+	"ale": ["..#..", ".###.", "..#..", "#.#.#", ".###."],      # an anchor
+	"stout": ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"],    # a ship's wheel
+	"scrumpy": ["...#.", ".#.#.", "#####", "#####", ".###."],  # an apple
+}
+const BADGES := {"ale": "8a2a20", "stout": "22304f", "scrumpy": "1f6b3e"}
+
+var _levers := {}
+var _bottles := {}
+var _lamp: MeshInstance3D
+var _made: Node3D       # the glass and stream of the drink being made
+var _tween: Tween
+
+
+func _ready() -> void:
+	_board()
+	for id in TAPS:
+		_tap(id, TAPS[id])
+	for id in BOTTLES:
+		_bottles[id] = _bottle(id, BOTTLES[id])
+	_machine()
+	box(0.2, 0.012, 0.72, Color("2e2824"), GLASS_X - 0.01, TOP + 0.006, TAPS.stout)  # drip tray
+
+
+## Where to look from: the menu, or the station that makes `id`. [eye, target].
+func view_of(id: String) -> Array:
+	if id == "":
+		return [Vector3(-1.1, BOARD.y, BOARD.z), BOARD]
+	var z: float = TAPS.get(id, BOTTLES.get(id, COFFEE_Z))
+	return [Vector3(-1.08, 1.6, z + 0.18), Vector3(-2.02, 1.27, z)]
+
+
+## The corners of the menu board, top left and bottom right as the customer sees.
+func board_corners() -> Array:
+	return [BOARD + Vector3(0.02, BOARD_SIZE.y / 2.0, BOARD_SIZE.x / 2.0),
+		BOARD + Vector3(0.02, -BOARD_SIZE.y / 2.0, -BOARD_SIZE.x / 2.0)]
+
+
+## Make the drink, then emit `poured`.
+func pour(id: String) -> void:
+	clear()
+	_made = pivot(0.0, 0.0, 0.0)
+	var z: float = TAPS.get(id, BOTTLES.get(id, COFFEE_Z))
+	var colour := Color(Drinks.DRINKS[id].colour)
+	var coffee := id == "coffee"
+	var short: bool = BOTTLES.has(id)
+	var height := 0.065 if coffee else 0.075 if short else 0.125
+	var radius := 0.034 if coffee else 0.03 if short else 0.036
+	var base := TOP + 0.014
+	if coffee:  # a white cup and saucer
+		cyl(0.06, 0.05, 0.008, 10, Color("e8e0d0"), GLASS_X, TOP + 0.01, z, _made)
+		cyl(radius + 0.008, radius, height, 10, Color("e8e0d0"), GLASS_X, base + height / 2.0, z, _made)
+		ring(0.018, 0.006, Color("e8e0d0"), GLASS_X, base + height / 2.0, z + radius + 0.016, _made).rotation.z = PI / 2.0
+	else:
+		cyl(radius + 0.002, radius, 0.012, 10, Color("a8c0c8"), GLASS_X, TOP + 0.018, z, _made)
+		ring(radius + 0.004, 0.003, Color("d9e8ee"), GLASS_X, base + height + 0.012, z, _made)
+		for a in [0.9, -0.9, 2.3, -2.3]:
+			box(0.003, height, 0.003, Color("d9e8ee"), GLASS_X + cos(a) * (radius + 0.004),
+				base + 0.008 + height / 2.0, z + sin(a) * (radius + 0.004), _made)
+	# The drink rises from the bottom.
+	var level := pivot(GLASS_X, base + (height if coffee else 0.008), z, _made)
+	var liquid := cyl(radius, radius, 0.006 if coffee else height, 10, colour, 0.0,
+		0.0 if coffee else height / 2.0, 0.0, level)
+	liquid.visible = false
+	if not coffee:
+		level.scale.y = 0.03
+	var spout := TOP + (0.17 if coffee else 0.125 if short else 0.185)
+	var stream := cyl(0.004 if coffee else 0.007, 0.004 if coffee else 0.007, spout - base, 6,
+		colour.lightened(0.15), GLASS_X, (spout + base) / 2.0, z, _made)
+	stream.visible = false
+
+	_tween = create_tween()
+	_tween.tween_interval(0.45)  # while the eye gets there
+	if _levers.has(id):
+		_tween.tween_property(_levers[id], "rotation:z", -0.6, 0.18)
+	elif short:
+		# Lift the bottle and tip it until the neck is over the glass.
+		var bottle: Node3D = _bottles[id]
+		_tween.tween_property(bottle, "position", Vector3(GLASS_X, TOP + 0.225, z + 0.25), 0.35)
+		_tween.tween_property(bottle, "rotation:x", -1.95, 0.3)
+	else:
+		_tween.tween_callback(func(): _lamp.visible = true)
+		_tween.tween_interval(0.25)
+	_tween.tween_callback(func():
+		stream.visible = true
+		liquid.visible = true)
+	if coffee:
+		_tween.tween_interval(1.1)
+	else:
+		_tween.tween_property(level, "scale:y", 1.0, 1.1)
+	_tween.tween_callback(func(): stream.visible = false)
+	if _levers.has(id):
+		_tween.tween_property(_levers[id], "rotation:z", 0.0, 0.18)
+		_tween.tween_callback(func():  # a head on it
+			cyl(radius, radius, 0.022, 10, Color("f2ead0"), GLASS_X, base + height + 0.012, z, _made))
+	elif short:
+		var bottle: Node3D = _bottles[id]
+		_tween.tween_property(bottle, "rotation:x", 0.0, 0.3)
+		_tween.tween_property(bottle, "position", Vector3(-2.06, TOP, z), 0.35)
+	else:
+		_tween.tween_callback(func(): _lamp.visible = false)
+		for i in 3:  # steam
+			_tween.tween_callback(func():
+				var puff := ball(0.013, Color("e8e4dc"), GLASS_X, base + height + 0.02, z + (i - 1) * 0.015, _made)
+				var rise := puff.create_tween()
+				rise.tween_property(puff, "position:y", puff.position.y + 0.09, 0.7)
+				rise.parallel().tween_property(puff, "scale", Vector3.ONE * 0.2, 0.7))
+			_tween.tween_interval(0.18)
+	_tween.tween_interval(0.6)
+	_tween.tween_callback(func(): poured.emit())
+
+
+## Take the glass away and put everything back.
+func clear() -> void:
+	if _tween:
+		_tween.kill()
+		_tween = null
+	if _made:
+		remove_child(_made)
+		_made.queue_free()
+		_made = null
+	for lever in _levers.values():
+		lever.rotation.z = 0.0
+	for id in _bottles:
+		_bottles[id].rotation.x = 0.0
+		_bottles[id].position = Vector3(-2.06, TOP, BOTTLES[id])
+	if _lamp:
+		_lamp.visible = false
+
+
+func _board() -> void:
+	var w := BOARD_SIZE.x
+	var h := BOARD_SIZE.y
+	box(0.03, h, w, Color("1b211f"), BOARD.x - 0.015, BOARD.y, BOARD.z)
+	for side in [-1.0, 1.0]:
+		box(0.05, 0.05, w + 0.1, Color("6a3d22"), BOARD.x, BOARD.y + side * (h / 2.0 + 0.02), BOARD.z)
+		box(0.05, h, 0.05, Color("6a3d22"), BOARD.x, BOARD.y, BOARD.z + side * (w / 2.0 + 0.02))
+
+
+func _tap(id: String, z: float) -> void:
+	var brass := Color("b08430")
+	var x := -2.08
+	cyl(0.026, 0.034, 0.22, 8, brass, x, TOP + 0.11, z)
+	cyl(0.012, 0.012, 0.12, 6, brass, x + 0.06, TOP + 0.2, z).rotation.z = PI / 2.0  # the arm
+	cyl(0.01, 0.014, 0.04, 6, brass, GLASS_X, TOP + 0.185, z)  # the nozzle
+	var lever := pivot(x, TOP + 0.22, z)
+	cyl(0.012, 0.008, 0.1, 8, Color("3e2214"), 0.0, 0.05, 0.0, lever)
+	box(0.018, 0.08, 0.08, Color(BADGES[id]), 0.0, 0.135, 0.0, lever)
+	box(0.012, 0.09, 0.09, brass, -0.005, 0.135, 0.0, lever)
+	var rows: Array = LOGOS[id]
+	for row in 5:
+		for column in 5:
+			if rows[row][column] == "#":  # +z is the customer's left
+				box(0.004, 0.012, 0.012, Color("f2e6c8"), 0.011, 0.159 - row * 0.012, (2 - column) * 0.012, lever)
+	_levers[id] = lever
+
+
+func _bottle(id: String, z: float) -> Node3D:
+	var glass := Color("6a2a14") if id == "rum" else Color("2a1030")
+	var bottle := pivot(-2.06, TOP, z)
+	cyl(0.038, 0.04, 0.15, 8, glass, 0.0, 0.075, 0.0, bottle)
+	cyl(0.014, 0.038, 0.04, 8, glass, 0.0, 0.17, 0.0, bottle)
+	cyl(0.013, 0.013, 0.07, 6, glass, 0.0, 0.22, 0.0, bottle)
+	cyl(0.015, 0.015, 0.018, 6, Color("c79a3b"), 0.0, 0.26, 0.0, bottle)
+	box(0.005, 0.07, 0.05, Color("e8d6ab"), 0.04, 0.08, 0.0, bottle)
+	lettering("RUM" if id == "rum" else "PORT", 0.022, Color("5a2018"), 0.044, 0.08, 0.0, PI / 2.0, bottle)
+	return bottle
+
+
+func _machine() -> void:
+	var steel := Color("8a8e94")
+	var red := Color("8a2a20")
+	var x := -2.14
+	box(0.16, 0.26, 0.26, red, x, TOP + 0.13, COFFEE_Z)
+	box(0.18, 0.03, 0.28, steel, x, TOP + 0.275, COFFEE_Z)
+	box(0.13, 0.045, 0.14, steel, -2.01, TOP + 0.2, COFFEE_Z)  # the group head
+	cyl(0.012, 0.012, 0.03, 6, Color("2e2824"), GLASS_X, TOP + 0.168, COFFEE_Z)
+	cyl(0.009, 0.009, 0.09, 6, Color("2e2824"), -1.95, TOP + 0.185, COFFEE_Z + 0.08).rotation.x = PI / 2.0
+	box(0.2, 0.01, 0.2, Color("2e2824"), GLASS_X - 0.01, TOP + 0.002, COFFEE_Z)
+	for i in 2:
+		cyl(0.018, 0.018, 0.012, 8, Color("e8dcc0"), x + 0.085, TOP + 0.22, COFFEE_Z - 0.06 + i * 0.05).rotation.z = PI / 2.0
+	for i in 3:  # cups warming on top
+		cyl(0.022, 0.018, 0.03, 8, Color("e8e0d0"), x, TOP + 0.305, COFFEE_Z - 0.08 + i * 0.07)
+	_lamp = cyl(0.011, 0.011, 0.012, 6, Color("ff5a30"), x + 0.085, TOP + 0.22, COFFEE_Z + 0.08, null, true)
+	_lamp.rotation.z = PI / 2.0
+	_lamp.visible = false

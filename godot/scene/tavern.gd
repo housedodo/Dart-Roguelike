@@ -340,7 +340,7 @@ func _bar() -> void:
 			var z := bar_z - 1.2 + i * 0.17
 			_cyl(0.035, 0.037, 0.13, 7, colour, -2.86, y + 0.085, z)
 			_cyl(0.012, 0.012, 0.08, 6, colour, -2.86, y + 0.19, z)
-	_candle(-2.05, 1.115, bar_z - 0.25)
+	_candle(-2.05, 1.115, bar_z - 1.5)
 	for z in [bar_z - 0.9, bar_z, bar_z + 0.9]:
 		_stool(-1.6, z, 0.66)
 	_sign("THE BAR", -2.86, 2.55, bar_z, PI / 2.0)

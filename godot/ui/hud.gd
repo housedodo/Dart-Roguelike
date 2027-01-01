@@ -458,26 +458,64 @@ func show_swap(offered: Dictionary, held: Array) -> void:
 	rows[1].add_child(_leave("Keep what you have"))
 
 
+## Keep the screen clear while leaning on the bar.
+func set_at_bar(at_bar: bool) -> void:
+	for box in [_perks, _orders, _heat_box]:
+		box.visible = not at_bar
+	if at_bar:
+		_scorebox.visible = false
+
+
 ## One glass a game: once bought, the rest wait for the next.
-func show_bar(gold: int, drink: String, closed: bool) -> void:
-	var intro := "One drink at a time. It lasts for one game. You have %d gold." % gold
+## Chalked over the menu board: each drink with what it does under its name.
+func show_bar(board: Rect2, gold: int, drink: String, closed: bool) -> void:
+	for child in _overlay.get_children():
+		_overlay.remove_child(child)
+		child.queue_free()
+	_overlay.color = Color.TRANSPARENT  # the board itself is the background
+	_overlay.visible = true
+	var intro := "THE BAR  -  one drink a game  -  you have %d gold" % gold
 	if closed:
-		intro = "No drinks while a game is on."
+		intro = "THE BAR  -  no drinks while a game is on"
 	elif drink:
-		intro = "Your %s will last the next game." % Drinks.DRINKS[drink].name
-	var rows := _panel(PARCHMENT, "The Bar", [intro], 2)
+		intro = "Your %s will last the next game" % Drinks.DRINKS[drink].name
+	_chalk(_overlay, intro, 24, GOLD, Rect2(board.position + Vector2(0, 14), Vector2(board.size.x, 30)))
 	var ids := Drinks.DRINKS.keys()
+	var cell := Vector2((board.size.x - 40.0) / 3.0, (board.size.y - 66.0) / 2.0)
 	for i in ids.size():
 		var glass: Dictionary = Drinks.DRINKS[ids[i]]
-		var card := _card(Vector2(176, 200), func(): drink_pressed.emit(i), ids[i] == drink)
-		var body: VBoxContainer = card.get_child(0)
-		_card_line(body, "[%d]" % (i + 1), 13, WOOD_DARK)
-		_card_line(body, glass.name, 17, WOOD_DARK)
-		_card_line(body, glass.text, 14, WOOD_DARK)
-		_card_line(body, "In your glass" if ids[i] == drink else "%d gold" % glass.price, 14, BRASS)
-		card.disabled = closed or drink != "" or gold < glass.price
-		rows[0].add_child(card)
-	rows[1].add_child(_leave("Back"))
+		var button := Button.new()
+		button.focus_mode = FOCUS_NONE
+		button.position = board.position + Vector2(20.0 + (i % 3) * cell.x, 56.0 + (i / 3) * cell.y)
+		button.size = cell - Vector2(8, 8)
+		var chosen: bool = ids[i] == drink
+		for state_name in ["normal", "disabled"]:
+			button.add_theme_stylebox_override(state_name,
+				_style(Color(1, 1, 1, 0.06 if chosen else 0.0), GOLD if chosen else Color(1, 1, 1, 0.18), 2, 0, 0))
+		for state_name in ["hover", "pressed"]:
+			button.add_theme_stylebox_override(state_name, _style(Color(1, 1, 1, 0.1), GOLD, 3, 0, 0))
+		button.disabled = closed or drink != "" or gold < glass.price
+		button.pressed.connect(func(): drink_pressed.emit(i))
+		_overlay.add_child(button)
+		var chalk := TEXT if not button.disabled or chosen else TEXT.darkened(0.35)
+		var wide := button.size.x - 20.0
+		_chalk(button, "%d. %s" % [i + 1, glass.name], 22, chalk, Rect2(10, 10, wide, 30))
+		_chalk(button, "in your glass" if chosen else "%d gold" % glass.price, 17,
+			GOLD if not button.disabled or chosen else GOLD.darkened(0.35), Rect2(10, 44, wide, 24))
+		_chalk(button, glass.text, 18, chalk, Rect2(10, 76, wide, button.size.y - 80.0))
+	var leave := _leave("Back")
+	_overlay.add_child(leave)
+	leave.position = Vector2(board.get_center().x - 60.0, minf(board.end.y + 22.0, SCREEN.y - 44.0))
+
+
+## Lettering centred in `where`, wrapped to fit.
+func _chalk(parent: Control, words: String, font_size: int, colour: Color, where: Rect2) -> void:
+	var label := _text(words, font_size, colour)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.position = where.position
+	label.size = where.size
+	parent.add_child(label)
 
 
 # ---------- Pieces ----------
@@ -569,6 +607,7 @@ func _card_line(body: VBoxContainer, text: String, font_size: int, colour: Color
 
 ## Replace the overlay with a felt panel; returns its empty rows.
 func _panel(felt: Color, title: String, intro: Array, rows: int) -> Array:
+	_overlay.color = Color(VOID, 0.75)
 	for child in _overlay.get_children():
 		_overlay.remove_child(child)
 		child.queue_free()

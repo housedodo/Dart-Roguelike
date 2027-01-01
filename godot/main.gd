@@ -16,6 +16,7 @@ const Drinks := preload("res://game/drinks.gd")
 const Charms := preload("res://scene/charms.gd")
 const Tin := preload("res://scene/tin.gd")
 const Booth := preload("res://scene/booth.gd")
+const Bar := preload("res://scene/bar.gd")
 const PrizeBoard := preload("res://scene/prizeboard.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
@@ -43,6 +44,7 @@ const PRIZE_DISTANCE := 3.98
 const PRIZE_FOV := 30.0
 const FLIGHT_TIME := 0.42
 const ROAM_FOV := 64.0
+const BAR_FOV := 34.0
 const CAT := Vector2(-2.08, 4.28)  # where it sleeps, as (x, z)
 const PROMPTS := {"cat": "Pet the cat", "line": "Step up to the line", "prizes": "Try the prize board", "darts": "Look at the dart wall", "bar": "Order at the bar"}
 
@@ -63,6 +65,11 @@ var prize_darts := 0           # darts paid for and not yet thrown
 var spot := "darts"            # which board the line in use faces
 var prize_board: Node3D
 var booth: Node3D
+var bar: Node3D
+var bar_blend := 0.0            # 0 = walking view, 1 = leaning on the bar
+var _pouring := ""              # the drink being made, for the eye to follow
+var _bar_eye := Vector3.ZERO
+var _bar_look := Vector3.ZERO
 var charms: Node3D
 var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
@@ -72,7 +79,7 @@ var equipped := "house"
 var stuck: Array[Node3D] = []  # darts in the board this visit
 var prize_stuck: Array[Node3D] = []
 var flight := {}               # the dart in the air, or empty
-var menu := ""                 # "" | "title" | "over" | "darts" | "bar" | "swap"
+var menu := ""                 # "" | "title" | "over" | "darts" | "bar" | "pour" | "swap"
 var camera: Camera3D
 var player := Player.new()
 var view := "roam"             # "roam" | "going" | "line" | "returning"
@@ -218,6 +225,9 @@ func _build_room() -> void:
 	add_child(prize_board)
 	booth = Booth.new()
 	add_child(booth)
+	bar = Bar.new()
+	add_child(bar)
+	bar.poured.connect(leave_menu)
 
 	charms = Charms.new()
 	add_child(charms)
@@ -237,6 +247,8 @@ func new_run() -> void:
 	prize_darts = 0
 	offered = ""
 	drink = ""
+	bar.clear()
+	bar_blend = 0.0
 	spot = "darts"
 	darts_owned = ["house"]
 	equipped = "house"
@@ -354,7 +366,13 @@ func refresh() -> void:
 		"darts":
 			hud.show_darts(gold, darts_owned, equipped, started())
 		"bar":
-			hud.show_bar(gold, drink, started())
+			if bar_blend >= 1.0:  # the words go up once the eye is on the board
+				var corners: Array = bar.board_corners().map(camera.unproject_position)
+				hud.show_bar(Rect2(corners[0], corners[1] - corners[0]), gold, drink, started())
+			else:
+				hud.close_overlay()
+		"pour":
+			hud.close_overlay()
 		"swap":
 			hud.show_swap(_part(offered, 1), Loadout.fitted(owned, Loadout.slot_of(offered)).map(
 				func(id): return _part(id, owned[id])))
@@ -365,6 +383,7 @@ func refresh() -> void:
 func _show_view() -> void:
 	hud.set_view("" if view != "line" else spot)
 	hud.show_stall(prize_darts, gold >= Prizes.PRICE, started())
+	hud.set_at_bar(menu in ["bar", "pour"])
 
 
 func at_prizes() -> bool:
@@ -462,6 +481,7 @@ func interact() -> void:
 
 func close_menu() -> void:
 	offered = ""  # closing the question keeps what is fitted
+	bar.clear()
 	menu = ""
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if view == "roam" else Input.MOUSE_MODE_VISIBLE
 	refresh()
@@ -504,6 +524,29 @@ func _place_camera() -> void:
 	# Finer lines at the line, so the board's tiles stay readable.
 	_retro.set_shader_parameter("jump", lerpf(0.018, 0.004, blend))
 	_retro.set_shader_parameter("strength", lerpf(0.55, 0.75, blend))
+	if bar_blend > 0.0:
+		var lean := smoothstep(0.0, 1.0, bar_blend)
+		var towards := _bar_look - _bar_eye
+		camera.position = camera.position.lerp(_bar_eye, lean)
+		camera.rotation = Vector3(
+			lerpf(player.pitch, atan2(towards.y, Vector2(towards.x, towards.z).length()), lean),
+			lerp_angle(player.yaw, atan2(-towards.x, -towards.z), lean), 0.0)
+		camera.fov = lerpf(ROAM_FOV, BAR_FOV, lean)
+
+
+## Lean in to the bar's menu or to whatever is being poured.
+func _lean(delta: float) -> void:
+	var there := menu in ["bar", "pour"]
+	if there:
+		var target: Array = bar.view_of(_pouring if menu == "pour" else "")
+		var ease := 1.0 if bar_blend == 0.0 else 1.0 - exp(-delta * 7.0)
+		_bar_eye = _bar_eye.lerp(target[0], ease)
+		_bar_look = _bar_look.lerp(target[1], ease)
+	var was := bar_blend
+	bar_blend = move_toward(bar_blend, 1.0 if there else 0.0, delta / 0.45)
+	if menu == "bar" and was < 1.0 and bar_blend >= 1.0:
+		_place_camera()  # the words are laid over the board as it is now seen
+		refresh()
 
 
 func _move(delta: float) -> void:
@@ -531,6 +574,7 @@ func _move(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_lean(delta)
 	_move(delta)
 	thrower.update(delta)
 	_fly(delta)
@@ -646,6 +690,9 @@ func buy_drink(i: int) -> void:
 	gold -= Drinks.DRINKS[ids[i]].price
 	drink = ids[i]
 	sfx.play("buy")
+	menu = "pour"
+	_pouring = drink
+	bar.pour(drink)
 	prepare_stage()
 
 
