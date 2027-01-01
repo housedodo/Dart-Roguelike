@@ -1,0 +1,248 @@
+/* =====================================================================
+   TAVERN UI: candlelit, retro pixel-tavern minigame kit
+   ===================================================================== */
+
+/* ---------- Tokens ------------------------------------------------- */
+:root {
+  /* Surfaces */
+  --void: #0d0a07;
+  --room: #18130e;
+  --wood-dark: #2b1a10;
+  --wood-mid: #4a2d1b;
+  --wood-light: #7c4d2b;
+  --glow: rgba(255, 198, 92, 0.22);
+
+  /* Table felts */
+  --felt-blue: #1d3c78;
+  --felt-green: #166b47;
+  --felt-parchment: #5e4b56;
+
+  /* Brass and gold */
+  --brass-deep: #3b2b12;
+  --brass: #7a5a22;
+  --brass-bright: #c79a3b;
+  --gold: #f2c14e;
+
+  /* Text and accents */
+  --text: #f5e6c8;
+  --text-muted: #b89f78;
+  --danger: #ff5c4d;
+  --win: #6fdc7a;
+
+  /* Fonts */
+  --font-ui: 'Silkscreen', 'Press Start 2P', monospace;
+  --font-title: 'Press Start 2P', 'Silkscreen', monospace;
+  --font-body: 'VT323', 'Silkscreen', monospace;
+
+  /* Hard, stepped shadows: no blur anywhere */
+  --shadow-step: 0 2px 0 var(--void), 0 4px 0 rgba(13, 10, 7, 0.6);
+  --shadow-text: 2px 2px 0 var(--void);
+}
+
+/* ---------- Base --------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+/* ---------- Viewport: ambient lighting container ------------------- */
+.tavern-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--void);
+  color: var(--text);
+  font-family: var(--font-ui);
+  image-rendering: pixelated;
+  user-select: none;
+}
+
+/* Lantern glows and vignette sit above the scene and ignore input. */
+.tavern-viewport::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 16% 24%, var(--glow), transparent 24%),
+    radial-gradient(circle at 84% 20%, var(--glow), transparent 22%),
+    radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(13, 10, 7, 0.85) 100%);
+}
+
+/* ---------- Gold counter ------------------------------------------- */
+.tavern-gold-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  padding: 8px 14px;
+  background: var(--brass-deep);
+  border: 2px solid var(--brass);
+  box-shadow: var(--shadow-step);
+  color: var(--gold);
+  font-size: 14px;
+  text-shadow: var(--shadow-text);
+}
+
+/* ---------- Stage and felts ---------------------------------------- */
+.tavern-stage {
+  position: relative;
+  padding: 24px;
+  border: 6px solid var(--wood-mid);
+  outline: 2px solid var(--void);
+  box-shadow: inset 0 0 0 2px var(--brass-bright), 0 8px 0 var(--void);
+}
+
+.tavern-felt--blue,
+.tavern-felt--green,
+.tavern-felt--parchment {
+  /* A 4px checker gives the felt its dithered grain. */
+  background-image:
+    conic-gradient(rgba(0, 0, 0, 0.14) 25%, transparent 0 50%,
+      rgba(0, 0, 0, 0.14) 0 75%, transparent 0);
+  background-size: 4px 4px;
+}
+
+.tavern-felt--blue { background-color: var(--felt-blue); }
+.tavern-felt--green { background-color: var(--felt-green); }
+.tavern-felt--parchment { background-color: var(--felt-parchment); }
+
+/* ---------- Floating callouts -------------------------------------- */
+.tavern-callout {
+  font-family: var(--font-ui);
+  font-size: clamp(22px, 4vw, 40px);
+  color: var(--text);
+  text-shadow: 3px 3px 0 var(--void), 5px 5px 0 rgba(13, 10, 7, 0.5);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tavern-callout--bust { color: var(--danger); }
+.tavern-callout--mult { color: var(--gold); }
+
+/* ---------- Bottom action bar -------------------------------------- */
+.tavern-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  background: linear-gradient(transparent, rgba(13, 10, 7, 0.9));
+}
+
+/* ---------- Buttons ------------------------------------------------ */
+.tavern-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: var(--wood-light);
+  border: 2px solid var(--brass);
+  box-shadow: var(--shadow-step);
+  color: var(--text);
+  font: 14px var(--font-ui);
+  text-shadow: var(--shadow-text);
+  cursor: pointer;
+}
+
+.tavern-btn--primary {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--brass-deep), var(--shadow-step);
+}
+
+.tavern-btn:hover {
+  background: var(--brass-bright);
+  border-color: var(--gold);
+}
+
+.tavern-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--void);
+}
+
+.tavern-btn:disabled {
+  background: var(--wood-dark);
+  border-color: var(--brass-deep);
+  box-shadow: none;
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.tavern-btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Hotkey badge inside a button */
+.tavern-keycap {
+  padding: 1px 4px;
+  border: 1px solid var(--brass-bright);
+  background: var(--brass-deep);
+  color: var(--text-muted);
+  font-size: 9px;
+  text-shadow: none;
+}
+
+/* ---------- Chips: bets, multipliers, owned perks ------------------ */
+.tavern-chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tavern-chip {
+  padding: 5px 9px;
+  background: var(--wood-dark);
+  border: 2px solid var(--brass-deep);
+  box-shadow: var(--shadow-step);
+  color: var(--text-muted);
+  font: 11px var(--font-ui);
+}
+
+.tavern-chip[data-active='true'] {
+  background: var(--brass-deep);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+/* ---------- Cards -------------------------------------------------- */
+.tavern-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 190px;
+  min-height: 230px;
+  padding: 14px;
+  background: var(--text);
+  border: 3px solid var(--wood-dark);
+  box-shadow: inset 0 0 0 2px var(--text-muted), 6px 6px 0 var(--void);
+  color: var(--wood-dark);
+  font-family: var(--font-body);
+  font-size: 20px;
+  line-height: 1.05;
+  text-align: left;
+}
+
+.tavern-card--red { color: #a8261b; }
+
+/* Card back: diagonal pixel stripes */
+.tavern-card--back {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--felt-blue) 0 6px,
+    #142a56 6px 12px
+  );
+  box-shadow: inset 0 0 0 4px var(--gold), 6px 6px 0 var(--void);
+  color: var(--gold);
+}

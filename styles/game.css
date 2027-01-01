@@ -1,0 +1,53 @@
+/* Layout specific to the dart game. The reusable look is in tavern.css. */
+html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden; }
+#app { position: fixed; inset: 0; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+
+#reticle { position: absolute; left: 0; top: 0; z-index: 2; width: 0; height: 0; pointer-events: none; }
+#reticle i { position: absolute; background: var(--text); box-shadow: 0 0 0 1px var(--void); }
+#reticle i:nth-child(1) { left: -1px; top: -12px; width: 2px; height: 7px; }
+#reticle i:nth-child(2) { left: -1px; top: 5px; width: 2px; height: 7px; }
+#reticle i:nth-child(3) { top: -1px; left: -12px; height: 2px; width: 7px; }
+#reticle i:nth-child(4) { top: -1px; left: 5px; height: 2px; width: 7px; }
+#reticle i:nth-child(5) { left: -1px; top: -1px; width: 2px; height: 2px; }
+#reticle[data-focused='true'] i { background: var(--gold); }
+#reticle[data-tired='true'] i { background: var(--danger); }
+
+#scorebox { position: absolute; top: 10px; left: 10px; z-index: 3; min-width: 150px; padding: 10px 14px; background: var(--brass-deep); border: 2px solid var(--brass); box-shadow: var(--shadow-step); text-shadow: var(--shadow-text); }
+#scorebox small { display: block; color: var(--text-muted); font-size: 10px; }
+#score { font-size: 38px; color: var(--text); line-height: 1.15; }
+#darts { font-size: 12px; color: var(--gold); }
+
+#visit { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); z-index: 3; flex-wrap: nowrap; white-space: nowrap; }
+#visit .tavern-chip { min-width: 58px; text-align: center; }
+#perks { position: absolute; top: 52px; right: 10px; z-index: 3; flex-direction: column; align-items: flex-end; }
+
+#callouts { position: absolute; left: 0; right: 0; top: 13%; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+#callouts .tavern-callout { animation: rise 1.4s steps(14) forwards; }
+@keyframes rise {
+  from { transform: translateY(16px); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translateY(-22px); opacity: 0; }
+}
+
+#overlay { position: absolute; inset: 0; z-index: 5; display: flex; padding: 16px; overflow: auto; background: rgba(13, 10, 7, 0.72); }
+#overlay[hidden] { display: none; }
+.panel { margin: auto; max-width: 720px; text-align: center; }
+.panel h1 { margin: 0 0 16px; font-family: var(--font-title); font-size: clamp(20px, 4vw, 32px); color: var(--gold); text-shadow: 3px 3px 0 var(--void); }
+.panel p { margin: 8px auto; max-width: 520px; font: 22px/1.15 var(--font-body); }
+.panel .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 18px; }
+.panel button.tavern-card { cursor: pointer; }
+.panel button.tavern-card:hover:not(:disabled) { transform: translateY(-4px); }
+.panel button.tavern-card:disabled { opacity: 0.45; cursor: default; }
+.tavern-card b { font: 13px/1.4 var(--font-ui); }
+.tavern-card .price { margin-top: auto; font: 13px var(--font-ui); color: var(--brass); }
+
+@media (max-width: 640px) {
+  #perks { display: none; }
+  #score { font-size: 28px; }
+  #scorebox { min-width: 0; }
+  #callouts { top: 20%; }
+  #visit { bottom: 118px; }
+  #hint { flex-basis: 100%; text-align: center; }
+  .panel .tavern-card { width: 100%; max-width: 300px; min-height: 0; }
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Last Orders: 501</title>
+</head>
+<body>
+  <div id="app" class="tavern-viewport">
+    <canvas id="scene"></canvas>
+    <div id="reticle" hidden><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="scorebox"><small id="stage"></small><div id="score"></div><div id="darts"></div></div>
+    <div class="tavern-gold-hud" id="gold"></div>
+    <div id="perks" class="tavern-chip-strip"></div>
+    <div id="callouts"></div>
+    <div id="visit" class="tavern-chip-strip"></div>
+    <div class="tavern-dock">
+      <span class="tavern-chip" id="hint"></span>
+      <button class="tavern-btn" id="mute">Sound on <span class="tavern-keycap">M</span></button>
+      <button class="tavern-btn" id="restart">New run <span class="tavern-keycap">N</span></button>
+    </div>
+    <div id="overlay"></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

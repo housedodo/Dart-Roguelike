@@ -1,0 +1,21 @@
+{
+  "name": "dart-roguelike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js",
+    "balance": "node tools/balance.mjs"
+  },
+  "dependencies": {
+    "@fontsource/silkscreen": "^6.0.0",
+    "@fontsource/vt323": "^6.0.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
