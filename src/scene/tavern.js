@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mesh, lit, box, cyl, canvasTexture, woodMaterial, grainMaterial, rand } from './lowpoly.js';
 import { DARTS, createDart } from './darts.js';
+import { buildVillage } from './village.js';
 import { THROW_DISTANCE } from '../game/config.js';
 
 const HALF = 3;
@@ -99,9 +100,26 @@ export function buildTavern() {
   // Side and back walls: wooden wainscot below, old plaster above, timber frame.
   const plaster = grainMaterial('#8a6a4a', 0.14, 96, 1);
   const wainscot = ['#4a2a18', '#432514', '#512f1b'].map((c) => woodMaterial(c));
-  const wallRun = (length, place) => {
+  plaster.map.wrapS = plaster.map.wrapT = THREE.RepeatWrapping;
+  plaster.map.repeat.set(1 / 6, 1 / 3); // the extruded wall has UVs in metres
+  const OPENING = { y: 1.68, w: 0.96, h: 0.84 };
+  // `holes` are window positions along the wall.
+  const wallRun = (length, place, holes = []) => {
     const holder = new THREE.Group();
-    holder.add(box(length, TALL, 0.08, plaster, 0, TALL / 2, -0.04));
+    const rect = (path, x0, y0, x1, y1) => {
+      path.moveTo(x0, y0);
+      path.lineTo(x1, y0);
+      path.lineTo(x1, y1);
+      path.lineTo(x0, y1);
+      path.closePath();
+      return path;
+    };
+    const shape = rect(new THREE.Shape(), -length / 2, 0, length / 2, TALL);
+    for (const u of holes) {
+      shape.holes.push(rect(new THREE.Path(), u - OPENING.w / 2, OPENING.y - OPENING.h / 2,
+        u + OPENING.w / 2, OPENING.y + OPENING.h / 2));
+    }
+    holder.add(mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }), plaster, 0, 0, -0.08));
     for (let i = 0; i < Math.round(length / 0.15); i++) {
       holder.add(box(0.148, 1.1, 0.03, wainscot[(i * 5) % 3], -length / 2 + 0.075 + i * 0.15, 0.55, 0.015));
     }
@@ -115,8 +133,10 @@ export function buildTavern() {
   };
   const midZ = (BACK + FRONT) / 2;
   wallRun(BACK - FRONT, (h) => { h.position.set(-HALF, 0, midZ); h.rotation.y = Math.PI / 2; });
-  wallRun(BACK - FRONT, (h) => { h.position.set(HALF, 0, midZ); h.rotation.y = -Math.PI / 2; });
-  wallRun(HALF * 2, (h) => { h.position.set(0, 0, BACK); h.rotation.y = Math.PI; });
+  const SIDE_WINDOW = 5.1;  // z on the right wall
+  const BACK_WINDOW = -2.2; // x on the back wall
+  wallRun(BACK - FRONT, (h) => { h.position.set(HALF, 0, midZ); h.rotation.y = -Math.PI / 2; }, [SIDE_WINDOW - midZ]);
+  wallRun(HALF * 2, (h) => { h.position.set(0, 0, BACK); h.rotation.y = Math.PI; }, [-BACK_WINDOW]);
 
   // ---------- Throwing lane ----------
   add(box(1.1, 0.008, 2.3, grainMaterial('#5a2620', 0.24, 96, 1.5), 0, 0.004, 1.35));
@@ -259,27 +279,36 @@ export function buildTavern() {
   candle(fx + 0.5, 1.36, BACK - 0.22);
   solid(fx, BACK - 0.2, 1.5, 0.45);
 
-  const sea = canvasTexture(48, 40, (c) => {
-    c.fillStyle = '#1a2140'; c.fillRect(0, 0, 48, 22);
-    c.fillStyle = '#123452'; c.fillRect(0, 22, 48, 18);
-    c.fillStyle = '#e9e2c4'; c.fillRect(32, 6, 7, 7);
-    c.fillStyle = '#5f9bb0';
-    for (let i = 0; i < 38; i++) c.fillRect((i * 17) % 46, 24 + ((i * 7) % 15), 3, 1);
-    c.fillStyle = '#0d0a07'; c.fillRect(9, 17, 9, 5); c.fillRect(13, 9, 1, 8);
+  // Worn glass: a faint tint and a few scratches over the real view outside.
+  const glassMap = canvasTexture(48, 42, (c) => {
+    c.fillStyle = 'rgba(150,180,220,0.025)';
+    c.fillRect(0, 0, 48, 42);
+    c.fillStyle = 'rgba(230,240,255,0.08)';
+    for (let i = 0; i < 7; i++) c.fillRect(6 + i, 22 - i * 2, 1, 2);
+    for (let i = 0; i < 30; i++) c.fillRect(Math.floor(rand() * 48), 38 + Math.floor(rand() * 4), 1, 1);
+    for (let i = 0; i < 14; i++) c.fillRect(Math.floor(rand() * 4), Math.floor(rand() * 42), 1, 1);
   });
-  const windowAt = (x, y, z, turn) => {
+  const windowAt = (x, z, turn) => {
     const g = new THREE.Group();
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.6), new THREE.MeshBasicMaterial({ map: sea }));
+    const { w, h, y } = OPENING;
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: glassMap, transparent: true, depthWrite: false }));
     g.add(pane);
-    for (const [w, h, px, py] of [[0.82, 0.07, 0, 0.32], [0.82, 0.09, 0, -0.32], [0.06, 0.66, -0.38, 0],
-      [0.06, 0.66, 0.38, 0], [0.03, 0.6, 0, 0], [0.72, 0.03, 0, 0]]) g.add(box(w, h, 0.07, mid, px, py, 0.02));
+    for (const [bw, bh, px, py, d] of [
+      [w + 0.14, 0.07, 0, h / 2, 0.14], [w + 0.22, 0.07, 0, -h / 2, 0.22], // lintel and sill
+      [0.07, h, -w / 2, 0, 0.14], [0.07, h, w / 2, 0, 0.14],
+      [0.035, h, 0, 0, 0.04], [w, 0.035, 0, 0.04, 0.04],
+    ]) g.add(box(bw, bh, d, mid, px, py, 0));
     g.position.set(x, y, z);
     g.rotation.y = turn;
     add(g);
   };
-  windowAt(-1.75, 1.75, BACK - 0.05, Math.PI);
-  windowAt(HALF - 0.05, 1.75, 5.1, -Math.PI / 2);
-  light(-1.75, 1.8, BACK - 0.5, 0.35, 2.4, 0x6a8ac0);
+  windowAt(BACK_WINDOW, BACK + 0.01, Math.PI);
+  windowAt(HALF + 0.01, SIDE_WINDOW, -Math.PI / 2);
+  light(BACK_WINDOW, 1.8, BACK - 0.5, 0.35, 2.4, 0x6a8ac0);
+
+  const village = buildVillage();
+  add(village.group);
 
   // ---------- Tables, barrels, chandelier ----------
   for (const [x, z] of [[-1.25, 4.9], [1.15, 4.35]]) {
@@ -316,6 +345,7 @@ export function buildTavern() {
   const chandelier = light(0, 2.35, 3.6, 3.4, 7, 0xffb060);
 
   const update = (t) => {
+    village.update(t);
     flames.forEach((f, i) => { f.scale.y = 1 + Math.sin(t * 11 + i * 1.7) * 0.16 + Math.sin(t * 23 + i) * 0.08; });
     fire.intensity = 2.2 * (1 + Math.sin(t * 9) * 0.08 + Math.sin(t * 21) * 0.06);
     chandelier.intensity = 3.4 * (1 + Math.sin(t * 6) * 0.025);
@@ -331,6 +361,7 @@ export function buildTavern() {
 
   return {
     group, update, colliders, stations,
+    outside: village.group,
     bounds: { minX: -HALF, maxX: HALF, minZ: 0.35, maxZ: BACK },
   };
 }

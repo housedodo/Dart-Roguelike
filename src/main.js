@@ -501,6 +501,7 @@ renderer.setAnimationLoop(() => {
   }
   placeCamera();
   app.dataset.view = view;
+  tavern.outside.visible = view !== 'line'; // no windows in sight from the line
   // A little brighter while walking, moodier at the line.
   ambient.intensity = THREE.MathUtils.lerp(1.25, 0.5, blend);
 
