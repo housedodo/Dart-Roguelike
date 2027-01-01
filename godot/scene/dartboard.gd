@@ -1,0 +1,179 @@
+## Carved Tiles board (design E in src/scene/board-designs.js), built from the
+## same geometry the rules use, so what you see is what scores. Faces +z, with
+## the bull at the node's origin.
+extends Node3D
+
+const Board := preload("res://game/board.gd")
+const Chalkboard := preload("res://scene/chalkboard.gd")
+
+const MM := 0.001
+const STEP := TAU / 20.0
+# Heights above the board body, and bed shaping, in millimetres.
+const SINGLE := 9.0
+const SPECIAL := 13.0
+const BULL := 15.0
+const BEVEL := 2.0
+const GAP := 1.3
+const SIDES := 3          # straight edges per sector
+const BACKBOARD_Z := -0.044
+
+var _geometry := {}
+
+
+func set_geometry(g: Dictionary) -> void:
+	_geometry = g
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	var s: float = g.double_out / 170.0
+	var cream := _material(Color("e4cf9c"))
+	var black := _material(Color("1d1714"))
+	var red := _material(Color("c23526"))
+	var green := _material(Color("1c844c"))
+
+	for i in 20:
+		var single := black if i % 2 == 0 else cream
+		var special := red if i % 2 == 0 else green
+		_bed(g.outer_bull, g.treble_in, i, SINGLE, single)
+		_bed(g.treble_in, g.treble_out, i, SPECIAL, special)
+		_bed(g.treble_out, g.double_in, i, SINGLE, single)
+		_bed(g.double_in, g.double_out, i, SPECIAL, special)
+	_disc(g.outer_bull, 0.0, BULL, green, 24)
+	_disc(g.bull, 0.0, BULL + 3.0, red, 24)
+	_disc(225.0 * s, -44.0, 0.0, _material(Color("15100d")), 30)
+
+	var rim := TorusMesh.new()
+	rim.inner_radius = 215.0 * s * MM
+	rim.outer_radius = 227.0 * s * MM
+	rim.rings = 30
+	rim.ring_segments = 6
+	_add(rim, _material(Color("3a2c20"))).rotation.x = PI / 2.0
+
+	var ink := _material(Color("f5e6c8"))
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 20:
+		_number(str(Board.SECTORS[i]), i * STEP, 190.0 * s, 4.4 * s, ink)
+
+
+## 3x5 digits, one raised block per pixel: they stay legible at game size,
+## where a font turns to mush.
+func _number(text: String, angle: float, radius: float, pixel: float, ink: Material) -> void:
+	var block := BoxMesh.new()
+	block.size = Vector3(pixel, pixel, 3.0) * MM
+	var columns := text.length() * 4 - 1
+	var centre := Vector3(sin(angle) * radius, cos(angle) * radius, 1.5)
+	for i in text.length():
+		var glyph: String = Chalkboard.GLYPHS[text[i]]
+		for cell in 15:
+			if glyph[cell] == "1":
+				var x := (i * 4 + cell % 3 - (columns - 1) / 2.0) * pixel
+				var y := (2 - cell / 3) * pixel
+				_add(block, ink).position = (centre + Vector3(x, y, 0.0)) * MM
+
+
+## How far forward the surface is at a point (millimetres from the bull), so
+## darts stick into the tiles, the number band or the backboard behind.
+func surface_z(x: float, y: float) -> float:
+	var r := sqrt(x * x + y * y)
+	var g := _geometry
+	if r > 225.0 * g.double_out / 170.0:
+		return BACKBOARD_Z
+	if r > g.double_out:
+		return 0.0
+	if r <= g.bull:
+		return (BULL + 3.0) * MM
+	if r <= g.outer_bull:
+		return BULL * MM
+	var special: bool = (r >= g.treble_in and r <= g.treble_out) or r >= g.double_in
+	return (SPECIAL if special else SINGLE) * MM
+
+
+func _material(colour: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = colour
+	material.roughness = 0.9
+	return material
+
+
+func _add(mesh: Mesh, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	add_child(instance)
+	return instance
+
+
+func _disc(radius: float, back: float, front: float, material: Material, sides: int) -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius * MM
+	disc.bottom_radius = radius * MM
+	disc.height = (front - back) * MM
+	disc.radial_segments = sides
+	disc.rings = 0
+	var instance := _add(disc, material)
+	instance.rotation.x = PI / 2.0
+	instance.position.z = (front + back) / 2.0 * MM
+
+
+## The outline of one bed at depth z, pulled in from its edges by `margin`.
+func _outline(inner: float, outer: float, index: int, margin: float, z: float) -> PackedVector3Array:
+	var centre := PI / 2.0 - index * STEP  # 12 o'clock, clockwise
+	var points := PackedVector3Array()
+	for edge in [[outer - margin, false], [inner + margin, true]]:
+		var r: float = edge[0]
+		var inset := minf(STEP * 0.4, margin / r)
+		for step in SIDES + 1:
+			var k: int = SIDES - step if edge[1] else step
+			var angle := centre - STEP / 2.0 + STEP * k / SIDES
+			if k == 0:
+				angle += inset
+			elif k == SIDES:
+				angle -= inset
+			points.append(Vector3(cos(angle) * r, sin(angle) * r, z) * MM)
+	return points
+
+
+## One bevelled tile: a flat top, a sloped edge and straight sides.
+func _bed(inner: float, outer: float, index: int, height: float, material: Material) -> void:
+	var top := _outline(inner, outer, index, GAP / 2.0 + BEVEL, height)
+	var shoulder := _outline(inner, outer, index, GAP / 2.0, height - BEVEL)
+	var foot := _outline(inner, outer, index, GAP / 2.0, 0.0)
+	var middle := Vector3.ZERO
+	for point in top:
+		middle += point / top.size()
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := top.size()
+	# The top is a strip between the outer and inner arcs.
+	for k in SIDES:
+		var a := k
+		var b := k + 1
+		var c := count - 2 - k
+		var d := count - 1 - k
+		_triangle(st, top[a], top[b], top[c], Vector3.BACK)
+		_triangle(st, top[a], top[c], top[d], Vector3.BACK)
+	for i in count:
+		var j := (i + 1) % count
+		var out := (shoulder[i] + shoulder[j]) / 2.0 - middle
+		out.z = 0.0
+		var slope := out.normalized() + Vector3.BACK
+		_triangle(st, top[i], top[j], shoulder[j], slope)
+		_triangle(st, top[i], shoulder[j], shoulder[i], slope)
+		_triangle(st, shoulder[i], shoulder[j], foot[j], out)
+		_triangle(st, shoulder[i], foot[j], foot[i], out)
+	_add(st.commit(), material)
+
+
+## Flat-shaded triangle facing `outward`. Godot's front faces wind clockwise.
+func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> void:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal.dot(outward) > 0.0:
+		var swap := b
+		b = c
+		c = swap
+	else:
+		normal = -normal
+	for point in [a, b, c]:
+		st.set_normal(normal)
+		st.add_vertex(point)

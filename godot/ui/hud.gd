@@ -1,0 +1,413 @@
+## All the 2D interface: score box, chips, callouts, prompts and the menus.
+## Mirrors src/ui/hud.js with the colours of styles/tavern.css.
+extends Control
+
+const Upgrades := preload("res://game/upgrades.gd")
+
+signal buy_pressed(index: int)
+signal reroll_pressed
+signal dart_pressed(index: int)
+signal leave_pressed
+signal mute_pressed
+signal restart_pressed
+
+const VOID := Color("0d0a07")
+const WOOD_DARK := Color("2b1a10")
+const WOOD_MID := Color("4a2d1b")
+const WOOD_LIGHT := Color("7c4d2b")
+const FELT_BLUE := Color("1d3c78")
+const FELT_GREEN := Color("166b47")
+const PARCHMENT := Color("5e4b56")
+const BRASS_DEEP := Color("3b2b12")
+const BRASS := Color("7a5a22")
+const BRASS_BRIGHT := Color("c79a3b")
+const GOLD := Color("f2c14e")
+const TEXT := Color("f5e6c8")
+const MUTED := Color("b89f78")
+const DANGER := Color("ff5c4d")
+const WIN := Color("6fdc7a")
+const RED_INK := Color("a8261b")
+
+const DRINKS := [
+	["Harbour Ale", "Cloudy, warm, generous."],
+	["Spiced Rum", "Smells of cloves and trouble."],
+	["Black Coffee", "Strong enough to stand a dart in."],
+]
+
+var dart_images := {}  # id -> Texture2D
+
+var _scorebox: PanelContainer
+var _stage: Label
+var _score: Label
+var _darts: Label
+var _gold: Label
+var _perks: VBoxContainer
+var _visit: HBoxContainer
+var _finish: Label
+var _finish_box: PanelContainer
+var _mute: Button
+var _prompt: PanelContainer
+var _prompt_text: Label
+var _callouts: VBoxContainer
+var _overlay: ColorRect
+
+
+## The stretch mode keeps the canvas this size whatever the window is.
+const SCREEN := Vector2(1280, 720)
+
+
+func _ready() -> void:
+	size = SCREEN
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Consolas", "Courier New", "monospace"])
+	font.font_weight = 700
+	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	theme = Theme.new()
+	theme.default_font = font
+	theme.default_font_size = 16
+
+	_scorebox = _boxed(BRASS_DEEP, BRASS)
+	_scorebox.position = Vector2(10, 10)
+	_scorebox.custom_minimum_size.x = 190
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 0)
+	_scorebox.add_child(lines)
+	_stage = _text("", 13, MUTED)
+	_score = _text("", 44, TEXT)
+	_darts = _text("", 14, GOLD)
+	for label in [_stage, _score, _darts]:
+		lines.add_child(label)
+	add_child(_scorebox)
+
+	var purse := _boxed(BRASS_DEEP, BRASS)
+	_gold = _text("", 18, GOLD)
+	purse.add_child(_gold)
+	add_child(purse)
+	# Grows leftwards from the corner.
+	purse.anchor_left = 1.0
+	purse.anchor_right = 1.0
+	purse.offset_left = -10.0
+	purse.offset_right = -10.0
+	purse.offset_top = 10.0
+	purse.grow_horizontal = GROW_DIRECTION_BEGIN
+
+	_perks = VBoxContainer.new()
+	_perks.mouse_filter = MOUSE_FILTER_IGNORE
+	_perks.position = Vector2(1070, 60)
+	_perks.size.x = 200
+	add_child(_perks)
+
+	_visit = HBoxContainer.new()
+	_visit.mouse_filter = MOUSE_FILTER_IGNORE
+	_visit.alignment = BoxContainer.ALIGNMENT_CENTER
+	_visit.position = Vector2(340, 668)
+	_visit.size.x = 600
+	add_child(_visit)
+
+	var dock := HBoxContainer.new()
+	dock.mouse_filter = MOUSE_FILTER_IGNORE
+	dock.position = Vector2(10, 676)
+	add_child(dock)
+	_mute = _button("", func(): mute_pressed.emit())
+	dock.add_child(_mute)
+	dock.add_child(_button("New run [N]", func(): restart_pressed.emit()))
+
+	_finish_box = _boxed(WOOD_DARK, BRASS_DEEP)
+	_finish = _text("", 13, MUTED)
+	_finish_box.add_child(_finish)
+	_finish_box.position = Vector2(10, 634)
+	add_child(_finish_box)
+
+	_prompt = _boxed(BRASS_DEEP, GOLD)
+	_prompt_text = _text("", 18, GOLD)
+	_prompt_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_child(_prompt_text)
+	_prompt.position = Vector2(470, 570)
+	_prompt.custom_minimum_size.x = 340
+	_prompt.visible = false
+	add_child(_prompt)
+
+	_callouts = VBoxContainer.new()
+	_callouts.mouse_filter = MOUSE_FILTER_IGNORE
+	_callouts.position = Vector2(0, 94)
+	_callouts.size.x = 1280
+	add_child(_callouts)
+
+	_overlay = ColorRect.new()
+	_overlay.color = Color(VOID, 0.75)
+	_overlay.visible = false
+	add_child(_overlay)
+	_overlay.size = SCREEN
+
+
+# ---------- The running game ----------
+
+## `data`: stage, score, darts, gold, owned, visit (array of strings), hint.
+func render(data: Dictionary) -> void:
+	_stage.text = data.stage
+	_score.text = str(data.score)
+	_darts.text = data.darts
+	_gold.text = "%d gold" % data.gold
+	_finish.text = data.hint
+
+	for child in _perks.get_children():
+		_perks.remove_child(child)
+		child.queue_free()
+	for u in Upgrades.UPGRADES:
+		var count: int = data.owned.get(u.id, 0)
+		if count > 0:
+			var chip := _chip("%s x%d" % [u.name, count] if count > 1 else u.name, true, 12)
+			chip.size_flags_horizontal = SIZE_SHRINK_END
+			_perks.add_child(chip)
+
+	for child in _visit.get_children():
+		_visit.remove_child(child)
+		child.queue_free()
+	for i in 3:
+		var thrown: bool = i < data.visit.size()
+		var chip := _chip(data.visit[i] if thrown else "-", thrown, 16)
+		chip.custom_minimum_size.x = 80
+		_visit.add_child(chip)
+
+
+## At the line the chalkboard takes over from the score box.
+func set_view(at_line: bool) -> void:
+	_scorebox.visible = not at_line
+	_visit.visible = at_line
+	_finish_box.visible = at_line
+
+
+func set_muted(muted: bool) -> void:
+	_mute.text = "Sound %s [M]" % ("off" if muted else "on")
+
+
+func set_prompt(text: String) -> void:
+	_prompt.visible = text != ""
+	_prompt_text.text = text
+
+
+## A line that rises and fades. `kind`: "", "bust", "mult" or "combo".
+func callout(text: String, kind: String = "") -> void:
+	var colour: Color = {"bust": DANGER, "mult": GOLD, "combo": WIN}.get(kind, TEXT)
+	var label := _text(text, 22 if kind == "combo" else 34, colour)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_constant_override("outline_size", 10)
+	label.add_theme_color_override("font_outline_color", VOID)
+	_callouts.add_child(label)
+	var tween := label.create_tween()
+	tween.tween_interval(1.0)
+	tween.tween_property(label, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(label.queue_free)
+
+
+func clear_callouts() -> void:
+	for child in _callouts.get_children():
+		child.queue_free()
+
+
+# ---------- Menus ----------
+
+func close_overlay() -> void:
+	_overlay.visible = false
+
+
+## Title and game-over screens.
+func show_screen(title: String, lines: Array, action: String) -> void:
+	var rows := _panel(PARCHMENT, title, lines, 1)
+	rows[0].add_child(_leave(action))
+
+
+func show_shop(gold: int, offers: Array, owned: Dictionary, reroll_cost: int, closed: bool) -> void:
+	var intro := "Closed while a game is on. Come back when it is won." if closed else "You have %d gold." % gold
+	var rows := _panel(FELT_GREEN, "Upgrades", [intro], 2)
+	for i in offers.size():
+		var u: Dictionary = offers[i]
+		var sold := u.is_empty()
+		var card := _card(Vector2(210, 240), func(): buy_pressed.emit(i))
+		var body: VBoxContainer = card.get_child(0)
+		if sold:
+			_card_line(body, "Sold", 22, WOOD_DARK)
+		else:
+			var ink := RED_INK if u.kind == "Score" else WOOD_DARK
+			_card_line(body, "%s [%d]" % [u.kind, i + 1], 13, ink)
+			_card_line(body, u.name, 20, ink)
+			_card_line(body, u.text, 15, ink)
+			_card_line(body, "Owned %d/%d" % [owned.get(u.id, 0), u.max], 13, ink)
+			_card_line(body, "%d gold" % u.cost, 16, BRASS)
+		card.disabled = closed or sold or gold < u.cost
+		rows[0].add_child(card)
+	var reroll := _button("Reroll %dg [R]" % reroll_cost, func(): reroll_pressed.emit())
+	reroll.disabled = closed or gold < reroll_cost
+	rows[1].add_child(reroll)
+	rows[1].add_child(_leave("Back"))
+
+
+func show_darts(gold: int, owned: Array, equipped: String, closed: bool) -> void:
+	var intro := "No swapping darts while a game is on." if closed \
+		else "You have %d gold. Only the dart in your hand works its power." % gold
+	var rows := _panel(FELT_BLUE, "The Dart Wall", [intro], 2)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	rows[0].add_child(grid)
+	var ids := Upgrades.DARTS.keys()
+	for i in ids.size():
+		var dart: Dictionary = Upgrades.DARTS[ids[i]]
+		var mine: bool = ids[i] in owned
+		var status := "In your hand" if ids[i] == equipped else "Owned" if mine else "%d gold" % dart.price
+		var card := _card(Vector2(220, 208), func(): dart_pressed.emit(i), ids[i] == equipped)
+		var body: VBoxContainer = card.get_child(0)
+		_card_line(body, "[%d] %s" % [i + 1, dart.name], 15, WOOD_DARK)
+		var picture := TextureRect.new()
+		picture.texture = dart_images.get(ids[i])
+		picture.custom_minimum_size = Vector2(190, 42)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		picture.mouse_filter = MOUSE_FILTER_IGNORE
+		body.add_child(picture)
+		_card_line(body, dart.power, 14, RED_INK)
+		_card_line(body, dart.text, 13, WOOD_DARK)
+		_card_line(body, status, 13, BRASS)
+		card.disabled = closed or (not mine and gold < dart.price)
+		grid.add_child(card)
+	rows[1].add_child(_leave("Back"))
+
+
+## Names only for now: what the drinks do is still to be decided.
+func show_bar() -> void:
+	var rows := _panel(PARCHMENT, "The Bar",
+		["The barkeep is still deciding what these do. Nothing is on tap yet."], 2)
+	for drink in DRINKS:
+		var card := _card(Vector2(190, 190), Callable())
+		var body: VBoxContainer = card.get_child(0)
+		_card_line(body, drink[0], 18, WOOD_DARK)
+		_card_line(body, drink[1], 15, WOOD_DARK)
+		_card_line(body, "Coming soon", 13, BRASS)
+		card.disabled = true
+		rows[0].add_child(card)
+	rows[1].add_child(_leave("Back"))
+
+
+# ---------- Pieces ----------
+
+func _text(text: String, font_size: int, colour: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", colour)
+	return label
+
+
+## Square corners and a hard, stepped shadow: no blur anywhere.
+func _style(fill: Color, border: Color, width := 2, padding := 10, shadow := 4) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(width)
+	style.set_content_margin_all(padding)
+	style.anti_aliasing = false
+	if shadow > 0:
+		style.shadow_color = VOID
+		style.shadow_size = 1
+		style.shadow_offset = Vector2(0, shadow)
+	return style
+
+
+func _boxed(fill: Color, border: Color) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.mouse_filter = MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", _style(fill, border))
+	return box
+
+
+func _chip(text: String, active: bool, font_size: int) -> PanelContainer:
+	var chip := _boxed(BRASS_DEEP if active else WOOD_DARK, GOLD if active else BRASS_DEEP)
+	var label := _text(text, font_size, GOLD if active else MUTED)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(label)
+	return chip
+
+
+func _button(text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = FOCUS_NONE  # Space belongs to the game
+	button.add_theme_stylebox_override("normal", _style(WOOD_LIGHT, BRASS, 2, 8))
+	button.add_theme_stylebox_override("hover", _style(BRASS_BRIGHT, GOLD, 2, 8))
+	button.add_theme_stylebox_override("pressed", _style(BRASS, GOLD, 2, 8, 1))
+	button.add_theme_stylebox_override("disabled", _style(WOOD_DARK, BRASS_DEEP, 2, 8, 0))
+	button.add_theme_color_override("font_color", TEXT)
+	button.add_theme_color_override("font_hover_color", TEXT)
+	button.add_theme_color_override("font_disabled_color", MUTED)
+	button.pressed.connect(action)
+	return button
+
+
+func _leave(label: String) -> Button:
+	return _button("%s [Space]" % label, func(): leave_pressed.emit())
+
+
+## A cream playing card; add its lines to the first child.
+func _card(card_size: Vector2, action: Callable, equipped := false) -> Button:
+	var card := Button.new()
+	card.focus_mode = FOCUS_NONE
+	card.custom_minimum_size = card_size
+	var edge := BRASS_BRIGHT if equipped else WOOD_DARK
+	var width := 6 if equipped else 3
+	card.add_theme_stylebox_override("normal", _style(TEXT, edge, width, 0, 6))
+	card.add_theme_stylebox_override("hover", _style(Color("fff5dc"), GOLD, 4, 0, 6))
+	card.add_theme_stylebox_override("pressed", _style(MUTED, GOLD, 4, 0, 2))
+	card.add_theme_stylebox_override("disabled", _style(TEXT.darkened(0.4), edge, width, 0, 6))
+	var body := VBoxContainer.new()
+	body.mouse_filter = MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", 4)
+	card.add_child(body)
+	body.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 10)
+	if action.is_valid():
+		card.pressed.connect(action)
+	return card
+
+
+func _card_line(body: VBoxContainer, text: String, font_size: int, colour: Color) -> void:
+	var label := _text(text, font_size, colour)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(label)
+
+
+## Replace the overlay with a felt panel; returns its empty rows.
+func _panel(felt: Color, title: String, intro: Array, rows: int) -> Array:
+	for child in _overlay.get_children():
+		_overlay.remove_child(child)
+		child.queue_free()
+	var centre := CenterContainer.new()
+	_overlay.add_child(centre)
+	centre.size = SCREEN
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(felt, WOOD_MID, 6, 20, 8))
+	centre.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	panel.add_child(column)
+
+	var heading := _text(title, 34, GOLD)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(heading)
+	for line in intro:
+		var label := _text(line, 17, TEXT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 620
+		column.add_child(label)
+	var made := []
+	for i in rows:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 16)
+		column.add_child(row)
+		made.append(row)
+	_overlay.visible = true
+	return made
