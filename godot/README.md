@@ -6,6 +6,7 @@ Godot 4.8, GDScript. The web version in the parent folder is the reference.
 godot --path godot                                              # play
 godot --headless --path godot --script res://tests/run_tests.gd # rules tests
 godot --headless --path godot --script res://tools/balance.gd   # test rounds, about 10 minutes; "-- 50" quicker, "-- 5000 3" one section
+godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, drinks, money and whole runs, on all cores (about half an hour)
 ```
 
 ## Ported
@@ -18,12 +19,11 @@ godot --headless --path godot --script res://tools/balance.gd   # test rounds, a
 - The throwing line in 3D: the Carved Tiles board, the house dart and its
   flight (`scene/`).
 - A walkable pub with first-person movement, the step up to the line and the
-  upgrade table (`scene/tavern.gd`, `scene/player.gd`, `main.gd`).
-- The dart wall with all seven darts, and upgrade rerolls.
+  prize booth (`scene/tavern.gd`, `scene/player.gd`, `main.gd`).
+- The dart wall with all seven darts.
 - The throwing hand, the score chalkboard and the pixel look.
 - Synthesised sound effects, with M to mute (`game/sfx.gd`).
-- Menus and the score box (`ui/hud.gd`), and the bar menu. Drinks have no effects
-  yet, as in the web version.
+- Menus and the score box (`ui/hud.gd`).
 - The bar fittings, piano, booth, clock, dog, cat and small clutter
   (`scene/pub.gd`, `scene/clutter.gd`).
 - The windows and the village outside them (`scene/village.gd`).
@@ -37,6 +37,14 @@ godot --headless --path godot --script res://tools/balance.gd   # test rounds, a
 
 ## Extras the web version does not have
 
+- A prize board in place of the upgrade shop: three darts for 8 gold, keep what
+  you hit, 2 gold back for a miss, and one black mystery balloon
+  (`game/prizes.gd`). It hangs down a hallway behind a roller hatch
+  (`scene/booth.gd`).
+- Upgrades are parts of the dart: one tip, barrel, shaft and flight and three
+  charms, with swap or keep (`game/loadout.gd`).
+- Six drinks, each poured from its tap, bottle or the coffee machine
+  (`game/drinks.gd`, `scene/bar.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at
   random each launch; C swaps them (`scene/cat.gd`).
 - H cycles four throwing hands (`scene/hand.gd`).
@@ -58,5 +66,7 @@ godot --headless --path godot --script res://tools/balance.gd   # test rounds, a
   after the dart lands.
 - Text uses a system font; Silkscreen is not bundled.
 - The balance simulator runs 200 rounds by default, not 1000, because GDScript is
-  much slower at it. Whole-run results with shopping differ somewhat, as the two
-  pick from the shop with different random draws. It also tests each route.
+  much slower at it. Its whole runs use the prize board and bar, so they are not
+  comparable with the web version. It also tests each route.
+- The simulator releases every dart at the steady moment, so Iron Elbow and Black
+  Coffee, which only lengthen it, show no effect there.

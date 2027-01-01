@@ -181,8 +181,10 @@ func _weakest(owned: Dictionary, slot: String, want: Callable) -> String:
 
 ## What an informed player thinks each part and drink is worth: roughly the win
 ## points measured by tools/report.gd. Anything not listed counts for 0.5.
-const INFORMED := {}
-const INFORMED_DRINKS := ["rum", "ale", "stout", "scrumpy"]  # best first
+const INFORMED := {"spareDarts": 18.5, "magnet": 10.3, "wideDouble": 10.2, "heavyBarrel": 8.2, "steady": 7.4,
+	"wideTreble": 7.3, "bigBoard": 7.1, "hatTrick": 4.4, "headStart": 4.4, "onARoll": 4.3, "softLanding": 4.2,
+	"masterKey": 4.0, "lastOrders": 3.9, "heavyPurse": 3.4, "coinPurse": 3.0, "scenic": 2.7, "hotHand": 2.1}
+const INFORMED_DRINKS := ["rum", "scrumpy", "ale", "stout"]  # best first
 
 
 ## A whole run: random game types, earn gold, go to the bar and the prize board
