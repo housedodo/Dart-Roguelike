@@ -10,6 +10,8 @@ const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
+const Drinks := preload("res://game/drinks.gd")
+const Config := preload("res://game/config.gd")
 
 var _seed := 1
 
@@ -147,9 +149,14 @@ func _wanted(prizes: Array, owned: Dictionary, spread: float, want: Callable) ->
 		var p: Dictionary = prizes[i]
 		if not p.id or owned.get(p.id, 0) >= Prizes.upgrade(p.id).max:
 			continue
-		var gain: float = want.call(p.id)
-		if not Loadout.fits(owned, p.id):
-			gain -= _held_worth(owned, _weakest(owned, Loadout.slot_of(p.id), want), want)
+		# The black balloon could hold any rare part: no peeking.
+		var could: Array = Prizes.candidates(prizes, owned, p) if p.mystery else [p.id]
+		var gain := 0.0
+		for id in could:
+			var won: float = want.call(id)
+			if not Loadout.fits(owned, id):
+				won = maxf(0.0, won - _held_worth(owned, _weakest(owned, Loadout.slot_of(id), want), want))
+			gain += won / could.size()
 		var chance := 1.0 - exp(-pow(Prizes.RADIUS[p.rarity] / spread, 2.0) / 2.0)
 		var worth: float = gain * chance
 		if worth > score:
@@ -170,6 +177,61 @@ func _weakest(owned: Dictionary, slot: String, want: Callable) -> String:
 		if _held_worth(owned, id, want) < _held_worth(owned, best, want):
 			best = id
 	return best
+
+
+## What an informed player thinks each part and drink is worth: roughly the win
+## points measured by tools/report.gd. Anything not listed counts for 0.5.
+const INFORMED := {}
+const INFORMED_DRINKS := ["rum", "ale", "stout", "scrumpy"]  # best first
+
+
+## A whole run: random game types, earn gold, go to the bar and the prize board
+## between games, until one is lost. Strategies: "never shops", "buys anything"
+## (random taste and drinks), "informed", "no drinks" (informed, stall only).
+func play_run(strategy: String, sigma: float) -> Dictionary:
+	var state := {"owned": {}, "gold": 0, "prizes": Prizes.new_board({}, random)}
+	var taste := {}
+	for u in Upgrades.UPGRADES:
+		var known: float = INFORMED.get(u.id, 0.5)
+		taste[u.id] = 0.5 + random() / 2.0 if strategy == "buys anything" else known
+	var want := func(id): return taste[id]
+	var modes := Config.roll_modes(random)
+	var house := Heat.roll_house_bonus(random)
+	var out := {"reached": 0, "won": {}, "drinks": {}, "sets": 0, "refunds": 0, "gold_after_first": -1,
+		"parts_first_visit": 0, "owned": {}}
+	for stage in Config.STAGES.size():
+		var drink := ""
+		if stage and strategy != "never shops":
+			var first: bool = stage == 1
+			if first:
+				out.gold_after_first = state.gold
+			var visit := visit_stall(state.prizes, state.owned, state.gold, "house", sigma, want)
+			state.gold = visit.gold
+			out.sets += visit.sets
+			out.refunds += visit.refunds
+			if first:
+				out.parts_first_visit = visit.won.size()
+			for id in visit.won:
+				out.won[id] = out.won.get(id, 0) + 1
+			# The bar gets what the stall leaves.
+			if strategy != "no drinks":
+				var menu: Array = INFORMED_DRINKS
+				if strategy == "buys anything":
+					menu = [Drinks.DRINKS.keys()[int(random() * Drinks.DRINKS.size())]]
+				for id in menu:
+					if state.gold >= Drinks.DRINKS[id].price:
+						state.gold -= Drinks.DRINKS[id].price
+						drink = id
+						out.drinks[id] = out.drinks.get(id, 0) + 1
+						break
+		var r := play_game(stage, {"mode": modes[stage], "owned": state.owned, "purse": state.gold,
+			"house": house, "sigma": sigma, "drink": drink})
+		state.gold += r.gold
+		if not r.won:
+			break
+		out.reached = stage + 1
+	out.owned = state.owned
+	return out
 
 
 ## Options: mode, owned, dart, purse, sigma, house, classic, chase, route, drink.

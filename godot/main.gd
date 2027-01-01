@@ -395,6 +395,9 @@ func toggle_mute() -> void:
 func _prize_text(peg: int) -> Dictionary:
 	if peg < 0:
 		return {}
+	if prizes[peg].mystery:
+		return {"name": "Mystery balloon", "text": "Holds a rare part. Pop it to find out which.",
+			"note": "Rare · hidden until popped"}
 	var u := Prizes.upgrade(prizes[peg].id)
 	var slot := Loadout.slot_of(u.id)
 	var level: int = owned.get(u.id, 0)
@@ -795,10 +798,14 @@ func _game_over() -> void:
 func land_prize(impact: Vector2) -> void:
 	sfx.play("thud")
 	prize_darts -= 1
+	var peg := Prizes.peg_at(prizes, impact.x, impact.y)
+	var hidden: bool = peg >= 0 and prizes[peg].mystery
 	var won := Prizes.throw_at(prizes, impact.x, impact.y)
 	if won.id:
 		var u := Prizes.upgrade(won.id)
 		sfx.play("win")
+		if hidden:
+			hud.callout("The black balloon held %s!" % u.name, "mult")
 		match Loadout.win(owned, won.id):
 			"levelled":
 				hud.callout("%s is now level %d!" % [u.name, owned[won.id]], "mult")

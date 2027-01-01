@@ -30,7 +30,7 @@ func _initialize() -> void:
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
 		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
 		# The prize board.
-		test_prize_board, test_prize_throws, test_slots, test_drinks,
+		test_prize_board, test_prize_throws, test_mystery_balloon, test_slots, test_drinks,
 		# The sum shown on every dart.
 		test_sum_adds_up, test_sum_reads_plainly,
 	]
@@ -396,6 +396,20 @@ func test_prize_board() -> void:
 	for a in Prizes.PEGS.size():
 		for b in range(a + 1, Prizes.PEGS.size()):
 			check(Prizes.PEGS[a].distance_to(Prizes.PEGS[b]) > 56.0, "pegs apart")
+	finished += 1
+
+
+func test_mystery_balloon() -> void:
+	for n in 100:
+		var board := Prizes.new_board({})
+		var hidden := board.filter(func(p): return p.mystery)
+		check(hidden.size() == 1 and hidden[0].rarity == "rare" and hidden[0].id != "", "one hidden rare")
+		var could := Prizes.candidates(board, {}, hidden[0])
+		var other: Dictionary = board.filter(func(p): return p.rarity == "rare" and not p.mystery)[0]
+		check(hidden[0].id in could and other.id not in could, "never the one on show")
+		Prizes.throw_at(board, hidden[0].x, hidden[0].y)
+		Prizes.refill(board, {})
+		check(board.filter(func(p): return p.mystery and p.id != "").size() == 1, "a new one goes up")
 	finished += 1
 
 

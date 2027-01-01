@@ -29,7 +29,11 @@ You keep what you hit. Pay for another three as often as you can afford.
 - Common: upgrades priced 14 or less. Uncommon: 16 to 18. Rare: 20 and up.
 - A dart that hits no prize pays 2 gold back, so no throw is wasted.
 - A popped prize is replaced before the next set of three.
-- Aiming at a prize shows its name and effect before you release.
+- All normal prizes stay visible, and aiming at one shows its name and effect
+  before you release.
+- One small black mystery balloon (10 mm radius) holds a random rare part, not
+  revealed until popped. Never more than one on the board, and it counts as one
+  of the 2 rare prizes.
 
 ## Step 3: build your dart
 
@@ -74,3 +78,21 @@ each does to the win rate. Confirm any change with 5,000 games.
 
 Watch for: good players collecting all the rare parts, and gold earned by
 missing on purpose.
+
+## Step 6: the prize booth
+
+The prize board is bigger and three-dimensional. It hangs at the end of a short
+hallway behind a hatch in the right wall, so there is real distance to it. The
+hatch door slides up when you step up to throw. The hit sizes stay as in step 2.
+
+## Step 7: the bar
+
+- At the bar, E zooms in on the menu board behind the counter. Under each drink
+  is what it does.
+- The chosen drink is made the way it should be: coffee from a coffee machine,
+  beer and cider from a tap, rum (and port) from a bottle.
+- There is a tap for every drink that needs one, each with a small logo.
+
+## Step 8: the throwing hand
+
+The fingers grip the dart, so it does not look as if it floats.

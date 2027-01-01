@@ -30,7 +30,18 @@ static func upgrade(id: String) -> Dictionary:
 	return {}
 
 
-## A fresh board: the rarities dealt over the pegs, then filled. `random`
+## What a prize could turn out to be: the black balloon may hold any rare part.
+static func candidates(board: Array, owned: Dictionary, prize: Dictionary) -> Array:
+	var taken := board.map(func(p): return p.id)
+	var out := []
+	for u in Upgrades.UPGRADES:
+		if rarity(u) == prize.rarity and (u.id not in taken or u.id == prize.id) and owned.get(u.id, 0) < u.max:
+			out.append(u.id)
+	return out
+
+
+## A fresh board: the rarities dealt over the pegs, then filled. One of the rare
+## pegs always carries the black mystery balloon. `random`
 ## returns 0 up to 1, or is left empty.
 static func new_board(owned: Dictionary, random := Callable()) -> Array:
 	var deal := []
@@ -39,7 +50,10 @@ static func new_board(owned: Dictionary, random := Callable()) -> Array:
 			deal.append(kind)
 	var board := []
 	for peg in PEGS:
-		board.append({"x": peg.x, "y": peg.y, "rarity": deal.pop_at(Heat.pick_index(random, deal.size())), "id": ""})
+		board.append({"x": peg.x, "y": peg.y, "rarity": deal.pop_at(Heat.pick_index(random, deal.size())),
+			"id": "", "mystery": false})
+	var rares := board.filter(func(p): return p.rarity == "rare")
+	rares[Heat.pick_index(random, rares.size())].mystery = true
 	refill(board, owned, random)
 	return board
 
@@ -53,11 +67,9 @@ static func refill(board: Array, owned: Dictionary, random := Callable()) -> voi
 	for prize in board:
 		if prize.id:
 			continue
-		var taken := board.map(func(p): return p.id)
-		var pool := Upgrades.UPGRADES.filter(func(u):
-			return rarity(u) == prize.rarity and u.id not in taken and owned.get(u.id, 0) < u.max)
+		var pool := candidates(board, owned, prize)
 		if pool:
-			prize.id = pool[Heat.pick_index(random, pool.size())].id
+			prize.id = pool[Heat.pick_index(random, pool.size())]
 
 
 ## The peg whose prize a point is on, or -1.

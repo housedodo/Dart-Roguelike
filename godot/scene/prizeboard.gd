@@ -41,23 +41,36 @@ func set_prizes(board: Array) -> void:
 		if not prize.id:
 			continue
 		var r: float = Prizes.RADIUS[prize.rarity]
+		if prize.mystery:
+			_balloon(r, "17131c", at)
+			var mark := Label3D.new()
+			mark.text = "?"
+			mark.font_size = 48
+			mark.pixel_size = 0.0003
+			mark.modulate = Color("f2c14e")
+			mark.position = (at + Vector3(0, 0, 17)) * MM
+			_hung.add_child(mark)
+			continue
 		match prize.rarity:
 			"common":
-				var ball := SphereMesh.new()
-				ball.radius = r * MM
-				ball.height = r * 2.0 * MM
-				ball.radial_segments = 10
-				ball.rings = 5
-				var balloon := _add(ball, BALLOONS[i % BALLOONS.size()], at + Vector3(0, 0, 10), _hung)
-				balloon.scale.z = 0.5
-				_box(Vector3(7.0, 8.0, 7.0), at + Vector3(0, -r - 2.0, 8), BALLOONS[i % BALLOONS.size()], _hung)
-				_box(Vector3(r * 0.25, r * 0.4, 2.0), at + Vector3(-r * 0.4, r * 0.35, 25), "f5e6c8", _hung)
+				_balloon(r, BALLOONS[i % BALLOONS.size()], at)
 			"uncommon":
 				_disc(r, 24.0, at + Vector3(0, 0, 10), "b98a52")
 				_disc(r * 0.62, 2.0, at + Vector3(0, 0, 23), "7c5530")
 			"rare":
 				_disc(r, 10.0, at + Vector3(0, 0, 8), "f2c14e")
 				_disc(r * 0.6, 2.0, at + Vector3(0, 0, 14), "a8261b")
+
+
+func _balloon(r: float, colour: String, at: Vector3) -> void:
+	var ball := SphereMesh.new()
+	ball.radius = r * MM
+	ball.height = r * 2.0 * MM
+	ball.radial_segments = 10
+	ball.rings = 5
+	_add(ball, colour, at + Vector3(0, 0, 10), _hung).scale.z = 0.75
+	_box(Vector3(r * 0.25, r * 0.28, r * 0.25), at + Vector3(0, -r * 1.07, 10), colour, _hung)
+	_box(Vector3(r * 0.25, r * 0.4, 2.0), at + Vector3(-r * 0.4, r * 0.35, 10 + r * 0.7), "f5e6c8", _hung)
 
 
 func _disc(radius: float, depth: float, at: Vector3, colour: String) -> void:
