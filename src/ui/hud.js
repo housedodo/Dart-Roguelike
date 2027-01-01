@@ -100,7 +100,7 @@ export function showDarts({ gold, darts, effects, images, owned, equipped, close
   darts.forEach((d, i) => {
     const mine = owned.has(d.id);
     const status = d.id === equipped ? 'In your hand' : mine ? 'Owned' : `${d.price} gold`;
-    const card = button(`tavern-card tavern-card--slim ${d.id === equipped ? 'is-equipped' : ''}`,
+    const card = button(`tavern-card tavern-card--slim tavern-card--dart ${d.id === equipped ? 'is-equipped' : ''}`,
       `<span><span class="tavern-keycap">${i + 1}</span> <b>${d.name}</b></span>
        <img src="${images[d.id]}" alt=""><b class="power">${effects[d.id].name}</b><span>${effects[d.id].text}</span>
        <span class="price">${status}</span>`,

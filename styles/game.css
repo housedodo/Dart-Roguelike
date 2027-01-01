@@ -64,3 +64,8 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 #perks { max-height: 70%; flex-wrap: nowrap; overflow: hidden; }
 #perks .tavern-chip { font-size: 9px; padding: 3px 6px; }
 .tavern-callout.tavern-callout--combo { font-size: 18px; color: var(--win); }
+
+/* Seven darts with their powers: four across, short enough for a 720p screen. */
+.panel:has(.tavern-card--dart) { width: min(920px, 94vw); max-width: none; }
+.tavern-card--slim.tavern-card--dart { width: 196px; min-height: 0; gap: 3px; font-size: 16px; line-height: 1.05; padding-block: 8px; }
+.tavern-card--dart img { height: 30px; object-fit: cover; }

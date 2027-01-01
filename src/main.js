@@ -516,7 +516,7 @@ renderer.setAnimationLoop(() => {
   thrower.update(dt);
   fly(dt);
   updateRoom(time);
-  tavern.update(time);
+  tavern.update(time, player.position);
 
   const aiming = view === 'line' && !busy && !menu;
   reticle.hidden = !aiming;

@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { mesh, lit, box, cyl, canvasTexture, woodMaterial, grainMaterial, rand } from './lowpoly.js';
 import { DARTS, createDart } from './darts.js';
 import { buildVillage } from './village.js';
+import { buildPub } from './pub.js';
+import { buildClutter } from './clutter.js';
+import { mergeStatic } from './merge.js';
 import { THROW_DISTANCE } from '../game/config.js';
 
 const HALF = 3;
@@ -310,8 +313,12 @@ export function buildTavern() {
   const village = buildVillage();
   add(village.group);
 
+  const pub = buildPub();
+  add(pub.group, buildClutter());
+  colliders.push(...pub.colliders);
+
   // ---------- Tables, barrels, chandelier ----------
-  for (const [x, z] of [[-1.25, 4.9], [1.15, 4.35]]) {
+  for (const [x, z] of [[-0.95, 4.55], [1.15, 4.35]]) {
     add(cyl(0.42, 0.42, 0.06, 10, table, x, 0.74, z), cyl(0.07, 0.09, 0.72, 6, dark, x, 0.36, z),
       cyl(0.24, 0.26, 0.04, 8, dark, x, 0.02, z));
     solid(x, z, 0.7, 0.7);
@@ -326,10 +333,8 @@ export function buildTavern() {
   barrel(-2.62, 0.31, 0.4);
   barrel(-2.2, 0.31, 0.3, 0.22);
   barrel(-2.58, 0.86, 0.38, 0.2, 0.48);
-  barrel(-2.6, 0.31, 5.55);
   solid(-2.45, 0.4, 0.95, 0.65);
   solid(2.68, 0.35, 0.6, 0.6);
-  solid(-2.6, 5.55, 0.6, 0.6);
 
   const wheel = mesh(new THREE.TorusGeometry(0.46, 0.035, 4, 12), mid, 0, 2.45, 3.6);
   wheel.rotation.x = Math.PI / 2;
@@ -344,8 +349,12 @@ export function buildTavern() {
   add(box(0.02, 0.55, 0.02, iron, 0, 2.73, 3.6));
   const chandelier = light(0, 2.35, 3.6, 3.4, 7, 0xffb060);
 
-  const update = (t) => {
+  // Everything that never moves is merged, to keep the frame rate up.
+  mergeStatic(group, [village.group, ...flames]);
+
+  const update = (t, player) => {
     village.update(t);
+    pub.update(t, player);
     flames.forEach((f, i) => { f.scale.y = 1 + Math.sin(t * 11 + i * 1.7) * 0.16 + Math.sin(t * 23 + i) * 0.08; });
     fire.intensity = 2.2 * (1 + Math.sin(t * 9) * 0.08 + Math.sin(t * 21) * 0.06);
     chandelier.intensity = 3.4 * (1 + Math.sin(t * 6) * 0.025);

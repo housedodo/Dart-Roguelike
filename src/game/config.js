@@ -2,12 +2,13 @@
 
 export const START_SCORE = 501;
 
+// Every game is played at the same pub, The Soggy Barrel.
 // Add a stage by appending a line. Darts should stay a multiple of 3 (one visit).
 export const STAGES = [
-  { name: 'The Soggy Barrel', darts: 30, doubleOut: false },
-  { name: 'Gull & Anchor',    darts: 27, doubleOut: false },
-  { name: 'The Brass Lantern', darts: 24, doubleOut: false },
-  { name: 'Widow’s Rest',     darts: 21, doubleOut: true },
+  { name: 'Warm-up', darts: 30, doubleOut: false },
+  { name: 'House Rules', darts: 27, doubleOut: false },
+  { name: 'Regulars’ Night', darts: 24, doubleOut: false },
+  { name: 'Pub League', darts: 21, doubleOut: true },
   { name: 'The Captain’s Table', darts: 18, doubleOut: true },
 ];
 

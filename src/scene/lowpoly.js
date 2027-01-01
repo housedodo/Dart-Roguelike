@@ -20,6 +20,18 @@ export const lit = (geometry, color, x, y, z) => {
   return m;
 };
 
+// A tapered segment from point a to point b, for arms, legs and antlers.
+export function limbGeometry(a, b, r1, r2, sides = 6) {
+  const from = new THREE.Vector3(...a);
+  const along = new THREE.Vector3(...b).sub(from);
+  const length = along.length();
+  const geometry = new THREE.CylinderGeometry(r2, r1, length, sides);
+  geometry.translate(0, length / 2, 0);
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize()));
+  geometry.translate(from.x, from.y, from.z);
+  return geometry;
+}
+
 export const box = (w, h, d, color, x, y, z, extra) =>
   mesh(new THREE.BoxGeometry(w, h, d), color, x, y, z, extra);
 
