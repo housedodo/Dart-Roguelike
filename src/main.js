@@ -13,27 +13,33 @@ import { buildRoom } from './scene/room.js';
 import { createDartboard } from './scene/dartboard.js';
 import { createDart } from './scene/dart.js';
 import { createHand } from './scene/hand.js';
+import { createPostFx } from './scene/postfx.js';
 import { createThrower } from './input/throw.js';
 import { renderHud, callout, showScreen, showShop, closeOverlay } from './ui/hud.js';
 import { sfx, toggleMute } from './audio.js';
 
-const PIXEL_HEIGHT = 540; // internal render height; lower is chunkier
+// Internal render size: lower numbers are chunkier.
+const PIXEL_HEIGHT = 360;
+const MIN_PIXEL_WIDTH = 300; // keeps the board readable on narrow phones
 
 // ---------- Scene ----------
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-renderer.autoClear = false;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.BasicShadowMap; // hard, blocky shadow edges
+const postfx = createPostFx(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d0a07);
 const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
 camera.position.set(0, BULL_HEIGHT, THROW_DISTANCE);
-scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2b1a10, 1.6));
-const oche = new THREE.PointLight(0xffd9a0, 1.6, 4, 1);
-oche.position.set(0, BULL_HEIGHT + 0.5, 0.8);
-scene.add(oche);
+// Dim fill only: the lamp, lanterns and candle do the real lighting.
+scene.add(new THREE.HemisphereLight(0xffd9b0, 0x1c0e14, 0.5));
+const fill = new THREE.DirectionalLight(0xffc890, 0.35);
+fill.position.set(0.3, 0.5, 1);
+scene.add(fill);
 
-const { room, flicker } = buildRoom();
+const { room, update: updateRoom, chalkboard } = buildRoom();
 const board = createDartboard();
 board.group.position.y = BULL_HEIGHT;
 scene.add(room, board.group);
@@ -42,8 +48,11 @@ const hand = createHand();
 function resize() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  const scale = Math.min(1, PIXEL_HEIGHT / h);
-  renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
+  const scale = 1 / Math.max(1, Math.min(h / PIXEL_HEIGHT, w / MIN_PIXEL_WIDTH));
+  const width = Math.round(w * scale);
+  const heightPx = Math.round(h * scale);
+  renderer.setSize(width, heightPx, false);
+  postfx.resize(width, heightPx);
   camera.aspect = w / h;
   // Show at least 0.98m of height and 0.56m of width around the board.
   const height = Math.max(0.98, 0.56 / camera.aspect);
@@ -51,6 +60,8 @@ function resize() {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   hand.resize(camera.aspect);
+  // When the chalkboard is in view it replaces the HTML score box.
+  document.getElementById('app').classList.toggle('chalk-visible', height * camera.aspect >= 1.18);
 }
 window.addEventListener('resize', resize);
 
@@ -95,6 +106,18 @@ function hud() {
   renderHud({
     state, stage: STAGES[run.stageIndex], stageIndex: run.stageIndex, stageCount: STAGES.length,
     gold: run.gold, owned: run.owned, upgrades: UPGRADES, hint,
+  });
+  drawChalk();
+}
+
+function drawChalk() {
+  const budget = STAGES[run.stageIndex].darts + state.mods.extraDarts;
+  chalkboard.draw({
+    title: `501 - ${run.stageIndex + 1}/${STAGES.length}`,
+    score: state.score,
+    turn: Math.max(1, Math.ceil((budget - state.dartsLeft) / 3) + (state.visit.length ? 0 : 1)),
+    darts: state.dartsLeft,
+    doubleOut: state.doubleOut,
   });
 }
 
@@ -317,7 +340,7 @@ renderer.setAnimationLoop(() => {
   time += dt;
   thrower.update(dt);
   fly(dt);
-  flicker(time);
+  updateRoom(time);
 
   const aiming = mode === 'play';
   reticle.hidden = !aiming;
@@ -333,11 +356,13 @@ renderer.setAnimationLoop(() => {
     drawing: thrower.holding, hasDart: state.dartsLeft > 0,
   });
 
-  renderer.clear();
-  renderer.render(scene, camera);
-  renderer.clearDepth();
-  renderer.render(hand.scene, hand.camera);
+  postfx.render(scene, camera, hand.scene, hand.camera);
 });
 
 resize();
 newRun();
+// Canvas textures need the pixel font, which loads after the first frame.
+document.fonts.load('16px Silkscreen').then(() => {
+  board.setGeometry(geometry);
+  drawChalk();
+});

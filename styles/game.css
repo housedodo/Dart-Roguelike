@@ -42,7 +42,18 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 .tavern-card b { font: 13px/1.4 var(--font-ui); }
 .tavern-card .price { margin-top: auto; font: 13px var(--font-ui); color: var(--brass); }
 
+/* Compact controls in the corner keep the shelf in view. */
+.tavern-dock { right: auto; justify-content: flex-start; background: none; }
+.tavern-dock .tavern-btn { padding: 6px 9px; font-size: 11px; }
+.chalk-visible #scorebox { display: none; }
+#visit { bottom: 14px; }
+
+@media (max-width: 900px) {
+  #visit { bottom: 62px; }
+}
+
 @media (max-width: 640px) {
+  .tavern-dock { right: 0; justify-content: center; }
   #perks { display: none; }
   #score { font-size: 28px; }
   #scorebox { min-width: 0; }

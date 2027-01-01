@@ -1,59 +1,68 @@
 // First-person throwing hand. It lives in its own overlay scene with its own
 // camera, so it keeps the same size however the board camera is framed.
+// Each bone is a convex hull around two joints, which gives solid, faceted
+// low-poly fingers with no gaps.
 import * as THREE from 'three';
-import { limb, mesh, mat } from './lowpoly.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { mat, mesh } from './lowpoly.js';
 import { createDart } from './dart.js';
 
-const SKIN = 0xd99a6c;
-const SKIN_SHADE = 0xc4835a;
-const SLEEVE = 0x2f4a6b;
-const CUFF = 0xf5e6c8;
+const SKIN = 0xe3a374;
+const SKIN_SHADE = 0xcf8d62;
+
+const ball = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+const around = ([x, y, z], r) => Array.from({ length: ball.count }, (_, i) =>
+  new THREE.Vector3(x + ball.getX(i) * r, y + ball.getY(i) * r, z + ball.getZ(i) * r));
 
 // The grip point (where fingers pinch the dart) is the origin.
 function buildHand() {
   const hand = new THREE.Group();
-  const add = (...parts) => hand.add(...parts);
-  const joint = (p, r, color = SKIN) => mesh(new THREE.IcosahedronGeometry(r, 0), mat(color), ...p);
-  const finger = (points, r, color = SKIN) => {
-    for (let i = 0; i < points.length - 1; i++) {
-      add(limb(points[i], points[i + 1], r * 1.12, r, color), joint(points[i + 1], r * 1.05, color));
-    }
+  const skin = mat(SKIN);
+  const shaded = mat(SKIN_SHADE);
+  const hull = (joints, material = skin) =>
+    hand.add(mesh(new ConvexGeometry(joints.flatMap(([p, r]) => around(p, r))), material));
+  const finger = (joints, material) => {
+    for (let i = 0; i < joints.length - 1; i++) hull([joints[i], joints[i + 1]], material);
   };
+
   // Thumb and index pinch the barrel from both sides.
-  finger([[0.034, -0.07, 0.04], [-0.002, -0.044, 0.018], [-0.01, -0.012, 0.002]], 0.0115);
-  finger([[0.066, -0.028, 0.032], [0.042, 0.012, 0.006], [0.011, 0.007, -0.002]], 0.0105);
-  // Remaining fingers fan out, relaxed.
-  finger([[0.082, -0.046, 0.038], [0.062, 0.022, -0.002], [0.032, 0.035, -0.02]], 0.0105);
-  finger([[0.094, -0.066, 0.046], [0.09, -0.002, 0.008], [0.068, 0.018, -0.012]], 0.01, SKIN_SHADE);
-  finger([[0.1, -0.088, 0.056], [0.11, -0.036, 0.024], [0.098, -0.016, 0.004]], 0.009, SKIN_SHADE);
-  // Palm, wrist, sleeve.
-  for (const [a, r] of [[[0.066, -0.028, 0.032], 0.015], [[0.082, -0.046, 0.038], 0.016],
-    [[0.1, -0.084, 0.055], 0.015], [[0.034, -0.07, 0.04], 0.019]]) {
-    add(limb([0.088, -0.118, 0.07], a, 0.024, r, SKIN));
-  }
-  add(joint([0.088, -0.115, 0.068], 0.036));
-  // A solid palm closes the gaps between the finger roots.
-  const palm = joint([0.076, -0.07, 0.052], 0.042);
-  palm.scale.set(0.85, 1.15, 0.55);
-  palm.rotation.z = -0.55;
-  add(palm);
-  add(limb([0.088, -0.118, 0.07], [0.13, -0.2, 0.11], 0.03, 0.037, SKIN, 7));
-  add(limb([0.125, -0.19, 0.105], [0.142, -0.222, 0.121], 0.048, 0.048, CUFF, 8));
-  add(limb([0.14, -0.218, 0.119], [0.29, -0.5, 0.24], 0.046, 0.072, SLEEVE, 8));
+  finger([[[0.056, -0.09, 0.052], 0.022], [[0.014, -0.058, 0.028], 0.0145],
+    [[-0.006, -0.03, 0.012], 0.0125], [[-0.009, -0.007, 0.001], 0.0085]]);
+  finger([[[0.07, -0.032, 0.036], 0.016], [[0.046, 0.016, 0.01], 0.013],
+    [[0.027, 0.018, 0.001], 0.0115], [[0.009, 0.007, -0.002], 0.0085]]);
+  // The other three fan out, relaxed.
+  finger([[[0.086, -0.047, 0.042], 0.016], [[0.07, 0.014, 0.01], 0.0128],
+    [[0.05, 0.04, -0.012], 0.011], [[0.029, 0.047, -0.026], 0.0085]]);
+  finger([[[0.098, -0.066, 0.049], 0.0155], [[0.097, -0.008, 0.019], 0.0123],
+    [[0.085, 0.022, -0.002], 0.0105], [[0.068, 0.033, -0.017], 0.008]], shaded);
+  finger([[[0.105, -0.087, 0.058], 0.0145], [[0.117, -0.041, 0.035], 0.0112],
+    [[0.114, -0.016, 0.017], 0.0096], [[0.103, -0.001, 0.003], 0.0075]], shaded);
+
+  // Palm, heel of the thumb, wrist and bare forearm.
+  hull([[[0.07, -0.032, 0.036], 0.016], [[0.105, -0.087, 0.058], 0.015],
+    [[0.086, -0.047, 0.042], 0.016], [[0.092, -0.128, 0.076], 0.028]]);
+  hull([[[0.056, -0.09, 0.052], 0.024], [[0.07, -0.032, 0.036], 0.016],
+    [[0.09, -0.125, 0.074], 0.027]]);
+  hull([[[0.092, -0.128, 0.076], 0.03], [[0.14, -0.225, 0.122], 0.036]]);
+  hull([[[0.14, -0.225, 0.122], 0.036], [[0.3, -0.52, 0.25], 0.062]]);
   return hand;
 }
 
 export function createHand() {
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 5);
-  scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2b1a10, 2.2));
-  const key = new THREE.DirectionalLight(0xffc27a, 1.4);
-  key.position.set(-1, 1, 1);
-  scene.add(key);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 5);
+  // Same warm key from the lamp (upper left), cool shadows, amber rim.
+  scene.add(new THREE.HemisphereLight(0xffd2a0, 0x2a120c, 0.9));
+  const key = new THREE.DirectionalLight(0xffd7a0, 2.3);
+  key.position.set(-0.7, 1, 0.35);
+  const rim = new THREE.DirectionalLight(0xff8a30, 1.1);
+  rim.position.set(1, 0.2, -0.6);
+  scene.add(key, rim);
 
   const rig = new THREE.Group();
   const held = createDart();
-  held.position.set(-0.008, 0.012, -0.056);   // barrel sits between the fingertips
+  held.scale.setScalar(1.08);
+  held.position.set(-0.008, 0.012, -0.062); // barrel sits between the fingertips
   held.rotation.set(0.04, 0.05, 0);
   rig.add(buildHand(), held);
   scene.add(rig);
@@ -81,7 +90,7 @@ export function createHand() {
     const halfW = halfH * camera.aspect;
     rig.position.set(
       Math.min(halfW * 0.45, 0.14) + aimX * 0.025 + wobbleX * 0.00035,
-      -halfH * 0.42 + aimY * 0.02 + wobbleY * 0.00035 + Math.sin(t * 1.7) * 0.0015 + push * 0.03,
+      -halfH * 0.38 + aimY * 0.02 + wobbleY * 0.00035 + Math.sin(t * 1.7) * 0.0015 + push * 0.03,
       -0.6 + draw * 0.055 - push * 0.09,
     );
     rig.rotation.set(draw * 0.22 - push * 0.6, aimX * -0.06, 0);
