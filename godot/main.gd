@@ -11,6 +11,9 @@ const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
+const Loadout := preload("res://game/loadout.gd")
+const Charms := preload("res://scene/charms.gd")
+const Tin := preload("res://scene/tin.gd")
 const PrizeBoard := preload("res://scene/prizeboard.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
@@ -52,12 +55,15 @@ var prizes := []               # what hangs on the prize board
 var prize_darts := 0           # darts paid for and not yet thrown
 var spot := "darts"            # which board the line in use faces
 var prize_board: Node3D
+var charms: Node3D
+var tin: Node3D
+var offered := ""               # a won part waiting for "swap or keep"
 var darts_owned := ["house"]
 var equipped := "house"
 var stuck: Array[Node3D] = []  # darts in the board this visit
 var prize_stuck: Array[Node3D] = []
 var flight := {}               # the dart in the air, or empty
-var menu := ""                 # "" | "title" | "over" | "darts" | "bar"
+var menu := ""                 # "" | "title" | "over" | "darts" | "bar" | "swap"
 var camera: Camera3D
 var player := Player.new()
 var view := "roam"             # "roam" | "going" | "line" | "returning"
@@ -94,6 +100,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	layer.add_child(hud)
 	hud.pay_pressed.connect(pay_for_darts)
+	hud.swap_pressed.connect(swap_part)
 	hud.dart_pressed.connect(pick_dart)
 	hud.leave_pressed.connect(leave_menu)
 	hud.mute_pressed.connect(toggle_mute)
@@ -199,6 +206,12 @@ func _build_room() -> void:
 	prize_board.rotation.y = -PI / 2.0  # its right is the player's right
 	add_child(prize_board)
 
+	charms = Charms.new()
+	add_child(charms)
+	tin = Tin.new()
+	tin.position = Vector3(2.52, 0.882, 3.62)
+	add_child(tin)
+
 
 func new_run() -> void:
 	stage_index = 0
@@ -209,6 +222,7 @@ func new_run() -> void:
 	gold = 0
 	prizes = Prizes.new_board(owned)
 	prize_darts = 0
+	offered = ""
 	spot = "darts"
 	darts_owned = ["house"]
 	equipped = "house"
@@ -241,7 +255,9 @@ func prepare_stage() -> void:
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
 	hud.show_sum([])
-	hand.set_dart(equipped)
+	hand.set_dart(equipped, owned)
+	charms.set_charms(Loadout.fitted(owned, "charm"))
+	tin.set_parts(owned)
 	thrower.cancel()
 	thrower.mods = Rules.hand_mods(state)
 	_find_hint()
@@ -324,6 +340,9 @@ func refresh() -> void:
 			hud.show_darts(gold, darts_owned, equipped, started())
 		"bar":
 			hud.show_bar()
+		"swap":
+			hud.show_swap(_part(offered, 1), Loadout.fitted(owned, Loadout.slot_of(offered)).map(
+				func(id): return _part(id, owned[id])))
 		"":
 			hud.close_overlay()
 
@@ -372,8 +391,15 @@ func _prize_text(peg: int) -> Dictionary:
 	if peg < 0:
 		return {}
 	var u := Prizes.upgrade(prizes[peg].id)
-	return {"name": u.name, "text": u.text, "note": "%s · you have %d of %d" % [
-		Prizes.rarity(u).capitalize(), owned.get(u.id, 0), u.max]}
+	var slot := Loadout.slot_of(u.id)
+	var level: int = owned.get(u.id, 0)
+	var what := "fits your free %s slot" % slot
+	if level > 0:
+		what = "levels yours up to %d of %d" % [level + 1, u.max]
+	elif not Loadout.fits(owned, u.id):
+		what = "your %s is full: swap or keep" % ("charm shelf" if slot == "charm" else slot)
+	return {"name": u.name, "text": u.text, "note": "%s %s · %s" % [
+		Prizes.rarity(u).capitalize(), slot, what]}
 
 
 func _mode_title() -> String:
@@ -416,6 +442,7 @@ func interact() -> void:
 
 
 func close_menu() -> void:
+	offered = ""  # closing the question keeps what is fitted
 	menu = ""
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if view == "roam" else Input.MOUSE_MODE_VISIBLE
 	refresh()
@@ -530,6 +557,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				leave_menu()
 			elif key in [KEY_E, KEY_ESCAPE] and menu not in ["title", "over"]:
 				close_menu()
+			elif menu == "swap" and key >= KEY_1 and key <= KEY_3:
+				swap_part(key - KEY_1)
 			elif menu == "darts" and key >= KEY_1 and key <= KEY_7:
 				pick_dart(key - KEY_1)
 		elif key == KEY_E:
@@ -583,7 +612,7 @@ func pick_dart(i: int) -> void:
 func launch(impact: Vector2) -> void:
 	hand.flick()
 	sfx.play("throw")
-	var dart := Dart.create(equipped)
+	var dart := Dart.create(equipped, owned)
 	var target: Node3D = prize_board if spot == "prizes" else board
 	var depth: float = prize_board.surface_z(prizes, impact.x, impact.y) if spot == "prizes" \
 		else board.surface_z(impact.x, impact.y)
@@ -625,9 +654,11 @@ func _fly(delta: float) -> void:
 
 func land(impact: Vector2) -> void:
 	var hit := Board.score_at(impact.x, impact.y, geometry)
+	var first_dart := not started()
 	var result := Rules.throw_dart(state, hit)
 	gold += result.gold
 	sfx.play("thud")
+	_hop_charms(result, first_dart)
 	hud.show_sum(Sum.parts_of(result))
 	board.set_flash(state.flash)
 	if state.flash:
@@ -685,6 +716,20 @@ func land(impact: Vector2) -> void:
 	refresh()
 
 
+func _hop_charms(result: Dictionary, first_dart: bool) -> void:
+	if first_dart:
+		charms.jump("headStart")
+		charms.jump("spareDarts")
+	if result.mercy:
+		charms.jump("softLanding")
+	if state.status == "won" and state.double_out and result.hit.mult == 3:
+		charms.jump("masterKey")
+	if result.gold > 0:
+		charms.jump("coinPurse")
+	if "Heavy Purse" in result.sources:
+		charms.jump("heavyPurse")
+
+
 func _later(seconds: float, what: Callable) -> void:
 	_wait = seconds
 	_after = what
@@ -725,15 +770,44 @@ func land_prize(impact: Vector2) -> void:
 	var won := Prizes.throw_at(prizes, impact.x, impact.y)
 	if won.id:
 		var u := Prizes.upgrade(won.id)
-		owned[won.id] = owned.get(won.id, 0) + 1
-		hud.callout("You won %s!" % u.name, "mult")
 		sfx.play("win")
+		match Loadout.win(owned, won.id):
+			"levelled":
+				hud.callout("%s is now level %d!" % [u.name, owned[won.id]], "mult")
+			"full":
+				offered = won.id
+				menu = "swap"
+				thrower.cancel()
+			_:
+				hud.callout("You won %s!" % u.name, "mult")
 	else:
 		gold += won.gold
 		hud.callout("No prize · +%d gold back" % won.gold, "")
 	prize_board.set_prizes(prizes)
 	if prize_darts == 0:
 		_later(1.2, _restock)
+	prepare_stage_keeping_the_stall()
+
+
+func _part(id: String, level: int) -> Dictionary:
+	var u := Prizes.upgrade(id)
+	return {"id": id, "name": u.name, "text": u.text, "level": level, "max": u.max,
+		"slot": Loadout.NAMES[Loadout.slot_of(id)]}
+
+
+## Put the offered part where the `i`th fitted one of its kind was.
+func swap_part(i: int) -> void:
+	if menu != "swap":
+		return
+	var held := Loadout.fitted(owned, Loadout.slot_of(offered))
+	if i >= held.size():
+		return
+	Loadout.swap(owned, held[i], offered)
+	hud.callout("Fitted %s" % Prizes.upgrade(offered).name, "mult")
+	sfx.play("buy")
+	Prizes.refill(prizes, owned)
+	prize_board.set_prizes(prizes)
+	close_menu()
 	prepare_stage_keeping_the_stall()
 
 

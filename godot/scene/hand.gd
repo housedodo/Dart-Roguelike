@@ -77,11 +77,11 @@ func _ready() -> void:
 	viewport.add_child(_rig)
 
 
-func set_dart(id: String) -> void:
+func set_dart(id: String, owned: Dictionary = {}) -> void:
 	if _held:
 		_rig.remove_child(_held)
 		_held.queue_free()
-	_held = Dart.create(id)
+	_held = Dart.create(id, owned)
 	_held.scale = Vector3.ONE * 1.08
 	_held.position = GRIP
 	_held.rotation = Vector3(0.04, 0.05, 0.0)

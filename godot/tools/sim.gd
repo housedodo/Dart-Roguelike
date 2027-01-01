@@ -9,6 +9,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Prizes := preload("res://game/prizes.gd")
+const Loadout := preload("res://game/loadout.gd")
 
 var _seed := 1
 
@@ -127,7 +128,10 @@ func visit_stall(prizes: Array, owned: Dictionary, gold: int, dart: String, sigm
 			var won := Prizes.throw_at(prizes, aim.x + _gauss() * spread, aim.y + _gauss() * spread)
 			out.gold += won.gold
 			if won.id:
-				owned[won.id] = owned.get(won.id, 0) + 1
+				if Loadout.win(owned, won.id) == "full":
+					var old := _weakest(owned, Loadout.slot_of(won.id), want)
+					if want.call(won.id) > _held_worth(owned, old, want):
+						Loadout.swap(owned, old, won.id)
 				out.won.append(won.id)
 			else:
 				out.refunds += 1
@@ -143,11 +147,28 @@ func _wanted(prizes: Array, owned: Dictionary, spread: float, want: Callable) ->
 		var p: Dictionary = prizes[i]
 		if not p.id or owned.get(p.id, 0) >= Prizes.upgrade(p.id).max:
 			continue
+		var gain: float = want.call(p.id)
+		if not Loadout.fits(owned, p.id):
+			gain -= _held_worth(owned, _weakest(owned, Loadout.slot_of(p.id), want), want)
 		var chance := 1.0 - exp(-pow(Prizes.RADIUS[p.rarity] / spread, 2.0) / 2.0)
-		var worth: float = want.call(p.id) * chance
+		var worth: float = gain * chance
 		if worth > score:
 			score = worth
 			best = i
+	return best
+
+
+## What a fitted part is worth to keep: more for each level it has gained.
+func _held_worth(owned: Dictionary, id: String, want: Callable) -> float:
+	return want.call(id) * (1.0 + 0.5 * (owned[id] - 1))
+
+
+func _weakest(owned: Dictionary, slot: String, want: Callable) -> String:
+	var held := Loadout.fitted(owned, slot)
+	var best: String = held[0]
+	for id in held:
+		if _held_worth(owned, id, want) < _held_worth(owned, best, want):
+			best = id
 	return best
 
 

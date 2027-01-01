@@ -11,6 +11,7 @@ const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
+const Loadout := preload("res://game/loadout.gd")
 
 var g := Board.geometry()
 var failures := 0
@@ -28,7 +29,7 @@ func _initialize() -> void:
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
 		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
 		# The prize board.
-		test_prize_board, test_prize_throws,
+		test_prize_board, test_prize_throws, test_slots,
 		# The sum shown on every dart.
 		test_sum_adds_up, test_sum_reads_plainly,
 	]
@@ -414,6 +415,29 @@ func test_prize_throws() -> void:
 	var old: String = board[0].id
 	Prizes.refill(board, maxed)
 	check(board.all(func(p): return p.id != old), "maxed prizes are taken down")
+	finished += 1
+
+
+func test_slots() -> void:
+	var seen := {}
+	for slot in Loadout.SLOTS:
+		for id in Loadout.SLOTS[slot]:
+			seen[id] = true
+			check(not Prizes.upgrade(id).is_empty(), "no such upgrade: " + id)
+	check(seen.size() == Upgrades.UPGRADES.size(), "every upgrade has a slot")
+	var owned := {}
+	check(Loadout.win(owned, "wideTreble") == "fitted", "free slot")
+	check(Loadout.win(owned, "wideTreble") == "levelled" and owned.wideTreble == 2, "levels up")
+	Loadout.win(owned, "wideTreble")
+	check(Loadout.win(owned, "wideTreble") == "maxed" and owned.wideTreble == 3, "up to its maximum")
+	check(Loadout.win(owned, "fatBull") == "full" and owned == {"wideTreble": 3}, "one tip")
+	Loadout.swap(owned, "wideTreble", "fatBull")
+	check(owned == {"fatBull": 1}, "the old part and its levels go")
+	for id in ["spareDarts", "softLanding", "masterKey"]:
+		check(Loadout.win(owned, id) == "fitted", "three charms")
+	check(Loadout.win(owned, "coinPurse") == "full", "not a fourth")
+	Loadout.swap(owned, "softLanding", "coinPurse")
+	check(Loadout.fitted(owned, "charm") == ["spareDarts", "masterKey", "coinPurse"], "charm swapped")
 	finished += 1
 
 

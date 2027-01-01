@@ -3,8 +3,10 @@
 extends Control
 
 const Upgrades := preload("res://game/upgrades.gd")
+const Loadout := preload("res://game/loadout.gd")
 
 signal pay_pressed
+signal swap_pressed(index: int)
 signal dart_pressed(index: int)
 signal leave_pressed
 signal mute_pressed
@@ -165,7 +167,7 @@ func _ready() -> void:
 	_sum.mouse_filter = MOUSE_FILTER_IGNORE
 	_sum.alignment = BoxContainer.ALIGNMENT_CENTER
 	_sum.add_theme_constant_override("separation", 6)
-	_sum.position = Vector2(0, 590)
+	_sum.position = Vector2(0, 612)  # below the shelf, where the charms are
 	_sum.size.x = 1280
 	add_child(_sum)
 
@@ -240,10 +242,17 @@ func render(data: Dictionary) -> void:
 	for child in _perks.get_children():
 		_perks.remove_child(child)
 		child.queue_free()
-	for u in Upgrades.UPGRADES:
-		var count: int = data.owned.get(u.id, 0)
-		if count > 0:
-			var chip := _chip("%s x%d" % [u.name, count] if count > 1 else u.name, true, 12)
+	# The dart, slot by slot.
+	for slot in Loadout.SLOTS:
+		var ids := Loadout.fitted(data.owned, slot)
+		for i in Loadout.ROOM[slot]:
+			var text := "%s: -" % Loadout.NAMES[slot]
+			if i < ids.size():
+				for u in Upgrades.UPGRADES:
+					if u.id == ids[i]:
+						var level: int = data.owned[u.id]
+						text = "%s: %s%s" % [Loadout.NAMES[slot], u.name, " %d" % level if level > 1 else ""]
+			var chip := _chip(text, i < ids.size(), 12)
 			chip.size_flags_horizontal = SIZE_SHRINK_END
 			_perks.add_child(chip)
 
@@ -431,6 +440,22 @@ func show_darts(gold: int, owned: Array, equipped: String, closed: bool) -> void
 		card.disabled = closed or (not mine and gold < dart.price)
 		grid.add_child(card)
 	rows[1].add_child(_leave("Back"))
+
+
+## A won part whose slot is full: swap it for one of `held`, or keep them.
+func show_swap(offered: Dictionary, held: Array) -> void:
+	var rows := _panel(FELT_GREEN, "%s: swap or keep?" % offered.name,
+		["%s: %s" % [offered.slot, offered.text], "Swapping throws the old part away, levels and all."], 2)
+	for i in held.size():
+		var part: Dictionary = held[i]
+		var card := _card(Vector2(210, 200), func(): swap_pressed.emit(i))
+		var body: VBoxContainer = card.get_child(0)
+		_card_line(body, "Swap out [%d]" % (i + 1), 13, RED_INK)
+		_card_line(body, part.name, 20, WOOD_DARK)
+		_card_line(body, part.text, 14, WOOD_DARK)
+		_card_line(body, "Level %d of %d" % [part.level, part.max], 13, BRASS)
+		rows[0].add_child(card)
+	rows[1].add_child(_leave("Keep what you have"))
 
 
 ## Names only for now: what the drinks do is still to be decided.

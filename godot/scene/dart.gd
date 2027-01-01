@@ -2,8 +2,31 @@
 ## the origin and points towards -z. Their powers live in game/upgrades.gd.
 extends RefCounted
 
+const Parts := preload("res://scene/parts.gd")
+const Loadout := preload("res://game/loadout.gd")
 
-static func create(id: String = "house") -> Node3D:
+
+## `owned` are the fitted parts: each colours its piece of the dart, with one
+## band for each level on the tip and barrel.
+static func create(id: String = "house", owned: Dictionary = {}) -> Node3D:
+	var dart := _design(id)
+	for slot in ["shaft", "flight"]:
+		for part in Loadout.fitted(owned, slot):
+			var material := _material(Parts.colour(part), Parts.colour(part).darkened(0.75))
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			for piece in dart.get_children():
+				if piece.get_meta("slot", "") == slot:
+					piece.material_override = material
+	for part in Loadout.fitted(owned, "tip"):
+		for level in owned[part]:
+			_along(dart, 0.0034, 0.0034, 0.0045, 7, Parts.colour(part), 0.017 + level * 0.007, Parts.colour(part).darkened(0.6))
+	for part in Loadout.fitted(owned, "barrel"):
+		for level in owned[part]:
+			_along(dart, 0.0064, 0.0064, 0.007, 7, Parts.colour(part), 0.046 + level * 0.012, Parts.colour(part).darkened(0.7))
+	return dart
+
+
+static func _design(id: String) -> Node3D:
 	var dart := Node3D.new()
 	# _along takes: front radius, back radius, length, sides, colour, centre along z
 	match id:
@@ -119,7 +142,7 @@ static func _point(dart: Node3D, colour := Color("d9d6cc")) -> void:
 
 
 static func _shaft(dart: Node3D, colour: Color, radius := 0.0018) -> void:
-	_along(dart, radius, radius, 0.042, 5, colour, 0.103)
+	_along(dart, radius, radius, 0.042, 5, colour, 0.103).set_meta("slot", "shaft")
 
 
 static func _gem(dart: Node3D, radius: float, colour: Color, at: Vector3,
@@ -146,4 +169,5 @@ static func _flights(dart: Node3D, outline: Array, colour: Color, glow: Color,
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in count:
 		var fin := _add(dart, mesh, material, Vector3(0, 0, 0.11))
+		fin.set_meta("slot", "flight")
 		fin.rotation.z = i * TAU / count + twist
