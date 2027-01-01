@@ -21,7 +21,8 @@ import { createHand } from './scene/hand.js';
 import { createPostFx } from './scene/postfx.js';
 import { createThrower } from './input/throw.js';
 import { createPlayer } from './player.js';
-import { renderHud, callout, setPrompt, showScreen, showShop, showDarts, showBar, closeOverlay } from './ui/hud.js';
+import { sumParts } from './ui/sum.js';
+import { renderHud, showSum, callout, setPrompt, showScreen, showShop, showDarts, showBar, closeOverlay } from './ui/hud.js';
 import { sfx, toggleMute } from './audio.js';
 
 const PIXEL_HEIGHT = 360; // internal render height; lower is chunkier
@@ -184,6 +185,7 @@ function clearDarts() {
 // Set up the stage (also after buying, so upgrades apply before the first dart).
 function prepareStage() {
   clearDarts();
+  showSum([]);
   state = newStage(run.stageIndex, run.owned, {
     dart: run.equipped, purse: run.gold, mode: mode(), house: run.house,
     // Buying something must not reroll the orders.
@@ -367,6 +369,7 @@ function land(impact) {
   run.gold += result.gold;
   sfx.thud();
 
+  showSum(sumParts(result));
   board.setFlash(state.flash);
   if (state.flash) callout('The spot is lit: x4', 'combo');
   if (result.event) { callout(`${result.event}! Heat x${HEAT.events[result.event]}`, 'mult'); sfx.ton(); }
@@ -382,11 +385,6 @@ function land(impact) {
     else callout(hit.ring === 'treble' ? `Treble ${hit.number}`
       : hit.ring === 'double' ? `Double ${hit.number}`
       : hit.value ? `${result.points}` : 'Miss', hit.mult > 1 ? 'mult' : '');
-    // Name the effects that fired, so combos are visible.
-    if (result.chalked) callout('Too hot: counted plain', 'combo');
-    if (result.sources.length && !state.cricket) {
-      callout(`${result.sources.length > 1 ? 'Combo: ' : ''}${result.sources.join(' + ')} (+${result.points - hit.value})`, 'combo');
-    }
     if (hit.ring === 'treble' || hit.ring === 'bull') sfx.treble();
     for (const award of result.awards) { if (award.name !== result.event + '!') callout(award.name, 'mult'); sfx.ton(); }
   }

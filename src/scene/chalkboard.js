@@ -71,7 +71,7 @@ export function createChalkboard() {
     // Snap soft text edges to hard pixels.
     const image = c.getImageData(0, 0, W, H);
     for (let i = 0; i < image.data.length; i += 4) {
-      if (image.data[i] > 120) image.data.set(image.data[i + 1] > 170 ? [240, 236, 220] : [255, 138, 108], i);
+      if (image.data[i] > 120) image.data.set(image.data[i] - image.data[i + 1] < 50 ? [240, 236, 220] : [255, 138, 108], i);
     }
     c.putImageData(image, 0, 0);
     map.needsUpdate = true;

@@ -55,6 +55,22 @@ export function setPrompt(text) {
   }
 }
 
+// The sum for the last dart, revealed one piece at a time.
+export function showSum(pieces) {
+  $('sum').replaceChildren(...pieces.map((p, i) => {
+    const el = document.createElement('span');
+    el.className = p.kind;
+    el.style.animationDelay = `${i * 0.11}s`;
+    el.textContent = p.text;
+    if (p.label) {
+      const small = document.createElement('small');
+      small.textContent = p.label;
+      el.append(small);
+    }
+    return el;
+  }));
+}
+
 export function callout(text, kind = '') {
   const el = document.createElement('div');
   el.className = `tavern-callout ${kind ? `tavern-callout--${kind}` : ''}`;

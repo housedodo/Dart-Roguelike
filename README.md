@@ -42,6 +42,7 @@ npm run balance   # simulated test rounds: effects, darts, combos (takes a while
 - **Run bonus:** every run rolls +1 to +5 on every dart.
 - **Gold orders:** three small-number goals a game, paid in gold.
 - A boost never busts you: the dart counts at its plain value instead.
+- The sum behind every dart is shown at the line (`src/ui/sum.js`).
 - **Route upgrades** reward Shanghai, Big Fish, bulls, small numbers and streaks.
 
 The brief for the Godot version is in `docs/GODOT_PROMPT.md`.

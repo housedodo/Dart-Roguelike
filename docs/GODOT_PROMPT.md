@@ -65,6 +65,10 @@ For 301/501/701, one dart scores:
   its plain board value. It only busts if the plain value would.
 - A bust restores the score from the start of the turn and loses the turn.
 
+Show the working for every dart as pieces that appear one after another:
+bed value, each flat bonus with its name, the percentage bonus, Heat, Flash,
+then the total. A test must confirm the pieces always work out to the points.
+
 ### Heat
 
 A multiplier from x1.0 to x5.0, shown as a meter.

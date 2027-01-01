@@ -69,6 +69,9 @@ export function scoreHit(state, hit, {
   const m = state.mods;
   const sources = [];
   const note = (name) => { if (explain) sources.push(name); };
+  // The working, kept only when someone is going to read it.
+  const flats = [];
+  const names = [];
   const neighbour = isNeighbour(hit.number, last);
 
   // Streak: the same number again and again.
@@ -85,7 +88,8 @@ export function scoreHit(state, hit, {
 
   let bonus = 1;
   let flat = 0;
-  const add = (amount, name) => { if (amount > 0) { bonus += amount; note(name); } };
+  const add = (amount, name) => { if (amount > 0) { bonus += amount; note(name); if (explain) names.push(name); } };
+  const plus = (amount, name) => { if (amount) { flat += amount; note(name); if (explain) flats.push([name, amount]); } };
   if (dart === 2) add(m.thirdDart, 'Last Orders');
   if (hit.number === last || (m.tentacles && neighbour)) add(m.streak, 'On a Roll');
   if (neighbour) add(m.neighbour, 'Good Neighbours');
@@ -94,16 +98,16 @@ export function scoreHit(state, hit, {
   add(m.allBonus, 'Glass Cannon');
   if (hit.ring === 'treble') {
     add(m.royal, 'Royal Seal');
-    if (m.trebleBonus) { flat += m.trebleBonus; note('Brass Trebles'); }
+    plus(m.trebleBonus, 'Brass Trebles');
   }
-  if (m.tentacles && neighbour) { flat += 5; note('Tentacles'); }
+  if (m.tentacles && neighbour) plus(5, 'Tentacles');
   const ball = hit.ring === 'bull' || hit.ring === 'outerBull';
-  if (m.scenic && hit.ring === 'treble' && hit.number <= 18) { flat += m.scenic; note('Scenic Route'); }
-  if (m.bait && ball) { flat += 5 * m.bait; note('Live Bait'); }
+  if (hit.ring === 'treble' && hit.number <= 18) plus(m.scenic, 'Scenic Route');
+  if (ball) plus(5 * m.bait, 'Live Bait');
   // Silk Road: walking round the beds of one number within a turn.
   const silk = m.silk && hit.number !== 20 && before.length && before.at(-1).number === hit.number
     && before.every((h) => h.number !== hit.number || h.mult !== hit.mult);
-  if (silk) { flat += 15 * m.silk; note('Silk Road'); }
+  if (silk) plus(15 * m.silk, 'Silk Road');
 
   const event = state.classic ? null : bigEvent(before, hit, m);
   let now = heat;
@@ -111,8 +115,8 @@ export function scoreHit(state, hit, {
   if (!state.classic) {
     const each = STREAK.bonus + (hit.number <= 10 ? m.underdog : 0);
     const run = Math.floor(count / STREAK.every) * each;
-    if (run) { flat += run; note('Streak'); }
-    flat += state.house;
+    plus(run, 'Streak');
+    if (state.house) { flat += state.house; if (explain) flats.push(['Chalk', state.house]); }
     if (event) now = Math.min(HEAT.max, now * HEAT.events[event]);
     flashed = onSpot(spot, hit);
     if (now > 1) note('Heat');
@@ -131,7 +135,8 @@ export function scoreHit(state, hit, {
   const extra = (silk ? 0.3 * m.silk : 0) + (hit.ring === 'bull' ? 0.1 * m.bait : 0)
     + (isCellar(hit) ? m.cellar : 0);
   const nextHeat = state.classic ? heat : round2(Math.min(HEAT.max, now + (HEAT.gain[hit.ring] || 0) + extra));
-  return { points, sources, heat: nextHeat, streak: nextStreak, event, flashed, chalked };
+  const parts = explain ? { flats, names, bonus: Math.min(bonus, m.cap), heat: now, flash: flashed ? FLASH_MULT : 1 } : null;
+  return { points, sources, parts, heat: nextHeat, streak: nextStreak, event, flashed, chalked };
 }
 
 export const pointsFor = (state, hit, context) => scoreHit(state, hit, context).points;
@@ -171,7 +176,8 @@ export function throwDart(state, hit) {
   const marks = state.cricket ? cricketMarks(state, hit, scored) : 0;
   const points = state.cricket ? marks : scored.points;
   const left = state.score - points;
-  const result = { hit, points, sources, event, flashed, chalked, gold: 0, awards: [], orders: [], bust: false, mercy: false, hatTrick: false, visitOver: false };
+  const result = { hit, points, sources, parts: scored.parts, event, flashed, chalked,
+    cricket: state.cricket && { heat: scored.heat >= 2, flash: flashed ? FLASH_MULT : 1 }, gold: 0, awards: [], orders: [], bust: false, mercy: false, hatTrick: false, visitOver: false };
   if (marks) state.cricket[hit.number] -= marks;
   state.heat = scored.heat;
   state.streak = scored.streak;
