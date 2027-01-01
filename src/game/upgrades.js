@@ -1,3 +1,6 @@
+import { BONUS_CAP } from './config.js';
+import { DART_EFFECTS } from './dartEffects.js';
+
 // Every upgrade has a stack limit. `apply` adds to a flat modifier object, so
 // bonuses of the same kind ADD together and never multiply each other.
 
@@ -41,18 +44,33 @@ export const UPGRADES = [
     text: 'Trebles can also finish a double-out.', apply: (m) => { m.masterOut = true; } },
   { id: 'coinPurse', name: 'Coin Purse', cost: 12, max: 2, kind: 'Gold',
     text: '+25% gold from hits.', apply: (m) => { m.goldBonus += 0.25; } },
+
+  // Combo makers: each one is stronger with the right partner.
+  { id: 'hotHand', name: 'Hot Hand', cost: 16, max: 2, kind: 'Combo',
+    text: '+12% for each treble, double or bull in a row before this dart (up to 3).',
+    apply: (m) => { m.hot += 0.12; } },
+  { id: 'neighbourly', name: 'Good Neighbours', cost: 14, max: 2, kind: 'Combo',
+    text: 'Hit next door to your last number: +15%.', apply: (m) => { m.neighbour += 0.15; } },
+  { id: 'hatTrick', name: 'Hat Trick', cost: 26, max: 1, kind: 'Combo',
+    text: 'Three darts in one number: win a dart back. Three times a game.', apply: (m) => { m.hatTrick += 1; } },
+  { id: 'heavyPurse', name: 'Heavy Purse', cost: 16, max: 1, kind: 'Combo',
+    text: '+1% score for every 4 gold you hold (up to +20%).', apply: (m) => { m.purse = true; } },
 ];
 
-export function modsFor(owned = {}) {
+export function modsFor(owned = {}, dart = 'house') {
   const mods = {
     boardSize: 0, trebleWidth: 0, doubleWidth: 0, bullSize: 0, magnet: 0,
     sway: 1, scatter: 1, holdTime: 0,
     trebleBonus: 0, thirdDart: 0, streak: 0, headStart: 0,
     extraDarts: 0, mercy: 0, masterOut: false, goldBonus: 0,
+    hot: 0, neighbour: 0, hatTrick: 0, purse: false,
+    plunder: 0, tailwind: 0, doubleMagnet: 0, allBonus: 0, tentacles: false, royal: 0,
+    cap: BONUS_CAP,
   };
   for (const u of UPGRADES) {
     for (let i = 0; i < (owned[u.id] || 0); i++) u.apply(mods);
   }
+  DART_EFFECTS[dart].apply(mods);
   return mods;
 }
 

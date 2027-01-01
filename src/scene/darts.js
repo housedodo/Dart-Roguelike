@@ -1,16 +1,16 @@
 // The house dart plus six to buy. Every dart has its tip at the origin and
-// points towards -z. They are cosmetic for now: `price` is the only number.
+// points towards -z. Their powers live in game/dartEffects.js.
 import * as THREE from 'three';
 import { cyl, mat, mesh } from './lowpoly.js';
 
 export const DARTS = [
   { id: 'house', name: 'House Dart', price: 0, text: 'Brass, red flights, seen a few nights.' },
   { id: 'corsair', name: 'Corsair', price: 25, text: 'Black iron, gold bands, torn sailcloth.' },
-  { id: 'gull', name: 'Gull Feather', price: 30, text: 'Driftwood barrel, three white feathers.' },
-  { id: 'harpoon', name: 'Harpoon', price: 40, text: 'Barbed steel, rope grip, fish tail.' },
+  { id: 'gull', name: 'Gull Feather', price: 40, text: 'Driftwood barrel, three white feathers.' },
+  { id: 'harpoon', name: 'Harpoon', price: 50, text: 'Barbed steel, rope grip, fish tail.' },
   { id: 'bottle', name: 'Bottle Glass', price: 45, text: 'Cut from a green bottle, round flights.' },
   { id: 'kraken', name: 'Kraken', price: 60, text: 'Suckered barrel, curling tentacles.' },
-  { id: 'captain', name: 'Captain’s Gold', price: 90, text: 'Gold, a ruby and a crown.' },
+  { id: 'captain', name: 'Captain’s Gold', price: 70, text: 'Gold, a ruby and a crown.' },
 ];
 
 const gem = (r, color, z, extra) => mesh(new THREE.IcosahedronGeometry(r, 0), color, 0, 0, z, extra);

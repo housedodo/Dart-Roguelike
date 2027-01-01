@@ -20,6 +20,7 @@ export function boardGeometry(mods = {}) {
     doubleIn: (BASE.doubleMid + BASE.band / 2 - double) * size,
     doubleOut: (BASE.doubleMid + BASE.band / 2) * size,
     magnet: (mods.magnet || 0) * size,
+    doubleMagnet: (mods.doubleMagnet || 0) * size,
   };
 }
 
@@ -37,12 +38,12 @@ export function scoreAt(x, y, g) {
   const r = Math.hypot(x, y);
   if (r <= g.bull) return hit(25, 2, 'bull');
   if (r <= g.outerBull) return hit(25, 1, 'outerBull');
-  if (r > g.doubleOut) return hit(0, 0, 'miss');
+  if (r > g.doubleOut + g.doubleMagnet) return hit(0, 0, 'miss');
   // Angle measured clockwise from 12 o'clock; each sector is 18 degrees.
   const deg = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
   const number = SECTORS[Math.floor((deg + 9) / 18) % 20];
   if (r >= g.trebleIn - g.magnet && r <= g.trebleOut + g.magnet) return hit(number, 3, 'treble');
-  if (r >= g.doubleIn) return hit(number, 2, 'double');
+  if (r >= g.doubleIn - g.doubleMagnet) return hit(number, 2, 'double');
   return hit(number, 1, 'single');
 }
 

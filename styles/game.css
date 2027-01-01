@@ -59,3 +59,8 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 .tavern-card--slim { width: 158px; min-height: 190px; gap: 6px; font-size: 18px; }
 .tavern-card--slim img { width: 100%; image-rendering: pixelated; background: var(--wood-dark); }
 .tavern-card.is-equipped { box-shadow: inset 0 0 0 4px var(--brass-bright), 6px 6px 0 var(--void); }
+.tavern-card--slim .power { color: #a8261b; font-size: 11px; }
+.panel .tavern-card--slim .price { font-size: 11px; }
+#perks { max-height: 70%; flex-wrap: nowrap; overflow: hidden; }
+#perks .tavern-chip { font-size: 9px; padding: 3px 6px; }
+.tavern-callout.tavern-callout--combo { font-size: 18px; color: var(--win); }

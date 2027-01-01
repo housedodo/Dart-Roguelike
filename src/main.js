@@ -6,7 +6,8 @@ import '../styles/game.css';
 
 import { STAGES, BULL_HEIGHT, THROW_DISTANCE } from './game/config.js';
 import { boardGeometry, scoreAt } from './game/board.js';
-import { newStage, throwDart, endVisit } from './game/rules.js';
+import { newStage, throwDart, endVisit, handMods } from './game/rules.js';
+import { DART_EFFECTS } from './game/dartEffects.js';
 import { checkout } from './game/checkout.js';
 import { UPGRADES, rollShop } from './game/upgrades.js';
 import { buildRoom } from './scene/room.js';
@@ -179,11 +180,11 @@ function clearDarts() {
 // Set up the stage (also after buying, so upgrades apply before the first dart).
 function prepareStage() {
   clearDarts();
-  state = newStage(run.stageIndex, run.owned);
+  state = newStage(run.stageIndex, run.owned, { dart: run.equipped, purse: run.gold });
   geometry = boardGeometry(state.mods);
   board.setGeometry(geometry);
   outlineBoard();
-  thrower.setMods(state.mods);
+  thrower.setMods(handMods(state));
   hint = checkout(state);
   hud();
 }
@@ -239,14 +240,14 @@ function openDarts() {
   openMenu('darts');
   primaryAction = closeMenu;
   showDarts({
-    gold: run.gold, darts: DARTS, images, owned: run.darts, equipped: run.equipped,
-    onPick: pickDart, onLeave: closeMenu,
+    gold: run.gold, darts: DARTS, effects: DART_EFFECTS, images, owned: run.darts, equipped: run.equipped,
+    closed: started(), onPick: pickDart, onLeave: closeMenu,
   });
 }
 
 function pickDart(i) {
   const d = DARTS[i];
-  if (!d) return;
+  if (!d || started()) return;
   if (!run.darts.has(d.id)) {
     if (run.gold < d.price) return;
     run.gold -= d.price;
@@ -255,7 +256,7 @@ function pickDart(i) {
   }
   run.equipped = d.id;
   hand.setDart(d.id);
-  hud();
+  prepareStage();
   openDarts();
 }
 
@@ -365,10 +366,16 @@ function land(impact) {
     callout(hit.ring === 'treble' ? `Treble ${hit.number}`
       : hit.ring === 'double' ? `Double ${hit.number}`
       : hit.value ? `${result.points}` : 'Miss', hit.mult > 1 ? 'mult' : '');
+    // Name the effects that fired, so combos are visible.
+    if (result.sources.length) {
+      callout(`${result.sources.length > 1 ? 'Combo: ' : ''}${result.sources.join(' + ')} (+${result.points - hit.value})`, 'combo');
+    }
     if (hit.ring === 'treble' || hit.ring === 'bull') sfx.treble();
     for (const award of result.awards) { callout(award.name, 'mult'); sfx.ton(); }
   }
+  if (result.hatTrick) { callout('Hat Trick! +1 dart', 'mult'); sfx.ton(); }
   if (result.gold) callout(`+${result.gold} gold`, 'mult');
+  thrower.setMods(handMods(state));
 
   if (state.status === 'won') run.gold += result.clearGold;
   hint = state.status === 'playing' ? checkout(state) : null;
@@ -383,6 +390,7 @@ function land(impact) {
     later(1200, () => {
       clearDarts();
       endVisit(state);
+      thrower.setMods(handMods(state));
       hint = checkout(state);
       hud();
       busy = false;

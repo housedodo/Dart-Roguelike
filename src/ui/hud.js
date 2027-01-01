@@ -93,16 +93,19 @@ export function showShop({ gold, offers, sold, owned, rerollCost, closed, onBuy,
   actions.append(reroll, leave('Back', onLeave));
 }
 
-export function showDarts({ gold, darts, images, owned, equipped, onPick, onLeave }) {
-  const [cards, actions] = panel('blue', 'The Dart Wall', [`You have <b>${gold} gold</b>. Darts change your look, not your aim.`], 2);
+export function showDarts({ gold, darts, effects, images, owned, equipped, closed, onPick, onLeave }) {
+  const intro = closed ? 'No swapping darts while a game is on.'
+    : `You have <b>${gold} gold</b>. Only the dart in your hand works its power.`;
+  const [cards, actions] = panel('blue', 'The Dart Wall', [intro], 2);
   darts.forEach((d, i) => {
     const mine = owned.has(d.id);
     const status = d.id === equipped ? 'In your hand' : mine ? 'Owned' : `${d.price} gold`;
     const card = button(`tavern-card tavern-card--slim ${d.id === equipped ? 'is-equipped' : ''}`,
       `<span><span class="tavern-keycap">${i + 1}</span> <b>${d.name}</b></span>
-       <img src="${images[d.id]}" alt=""><span>${d.text}</span><span class="price">${status}</span>`,
+       <img src="${images[d.id]}" alt=""><b class="power">${effects[d.id].name}</b><span>${effects[d.id].text}</span>
+       <span class="price">${status}</span>`,
       () => onPick(i));
-    card.disabled = !mine && gold < d.price;
+    card.disabled = closed || (!mine && gold < d.price);
     cards.append(card);
   });
   actions.append(leave('Back', onLeave));
