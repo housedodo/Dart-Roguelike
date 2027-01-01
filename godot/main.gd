@@ -12,6 +12,7 @@ const Orders := preload("res://game/orders.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
+const Drinks := preload("res://game/drinks.gd")
 const Charms := preload("res://scene/charms.gd")
 const Tin := preload("res://scene/tin.gd")
 const PrizeBoard := preload("res://scene/prizeboard.gd")
@@ -58,6 +59,7 @@ var prize_board: Node3D
 var charms: Node3D
 var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
+var drink := ""                 # what is in the glass for this game
 var darts_owned := ["house"]
 var equipped := "house"
 var stuck: Array[Node3D] = []  # darts in the board this visit
@@ -101,6 +103,7 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.pay_pressed.connect(pay_for_darts)
 	hud.swap_pressed.connect(swap_part)
+	hud.drink_pressed.connect(buy_drink)
 	hud.dart_pressed.connect(pick_dart)
 	hud.leave_pressed.connect(leave_menu)
 	hud.mute_pressed.connect(toggle_mute)
@@ -223,6 +226,7 @@ func new_run() -> void:
 	prizes = Prizes.new_board(owned)
 	prize_darts = 0
 	offered = ""
+	drink = ""
 	spot = "darts"
 	darts_owned = ["house"]
 	equipped = "house"
@@ -251,15 +255,16 @@ func prepare_stage() -> void:
 	clear_darts()
 	# Buying something must not reroll the orders.
 	state = Rules.new_stage(stage_index, owned, {"dart": equipped, "purse": gold,
-		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders)})
+		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders), "drink": drink})
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
 	hud.show_sum([])
 	hand.set_dart(equipped, owned)
 	charms.set_charms(Loadout.fitted(owned, "charm"))
+	charms.set_drink(drink)
 	tin.set_parts(owned)
 	thrower.cancel()
-	thrower.mods = Rules.hand_mods(state)
+	thrower.mods = _hand_here()
 	_find_hint()
 	refresh()
 
@@ -326,7 +331,7 @@ func refresh() -> void:
 		"stage": "%d/%d %s" % [stage_index + 1, Config.STAGES.size(), stage.name],
 		"score": "%d marks" % state.score if cricket else str(state.score),
 		"darts": "%d darts - %s" % [state.darts_left, rule],
-		"gold": gold, "owned": owned, "visit": visit, "hint": _hint_text(),
+		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "hint": _hint_text(),
 		"heat": state.heat, "streak": state.streak, "house": state.house, "orders": state.orders,
 	})
 	_show_view()
@@ -339,7 +344,7 @@ func refresh() -> void:
 		"darts":
 			hud.show_darts(gold, darts_owned, equipped, started())
 		"bar":
-			hud.show_bar()
+			hud.show_bar(gold, drink, started())
 		"swap":
 			hud.show_swap(_part(offered, 1), Loadout.fitted(owned, Loadout.slot_of(offered)).map(
 				func(id): return _part(id, owned[id])))
@@ -434,6 +439,7 @@ func interact() -> void:
 			"line", "prizes":
 				spot = "prizes" if nearest() == "prizes" else "darts"
 				view = "going"
+				thrower.mods = _hand_here()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			"darts", "bar":
 				menu = nearest()
@@ -559,6 +565,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				close_menu()
 			elif menu == "swap" and key >= KEY_1 and key <= KEY_3:
 				swap_part(key - KEY_1)
+			elif menu == "bar" and key >= KEY_1 and key <= KEY_6:
+				buy_drink(key - KEY_1)
 			elif menu == "darts" and key >= KEY_1 and key <= KEY_7:
 				pick_dart(key - KEY_1)
 		elif key == KEY_E:
@@ -605,6 +613,25 @@ func pick_dart(i: int) -> void:
 		sfx.play("buy")
 	equipped = id
 	prepare_stage()
+
+
+## One glass a game.
+func buy_drink(i: int) -> void:
+	var ids := Drinks.DRINKS.keys()
+	if menu != "bar" or started() or drink != "" or i >= ids.size() or gold < Drinks.DRINKS[ids[i]].price:
+		return
+	gold -= Drinks.DRINKS[ids[i]].price
+	drink = ids[i]
+	sfx.play("buy")
+	prepare_stage()
+
+
+## A drink lasts for the game, so the prize board is thrown at without it.
+func _hand_here() -> Dictionary:
+	if spot == "prizes":
+		var mods := Upgrades.mods_for(owned, equipped)
+		return {"sway": mods.sway, "scatter": mods.scatter, "hold_time": mods.hold_time}
+	return Rules.hand_mods(state)
 
 
 ## `impact` is where the dart will land, in millimetres from the bull or the
@@ -711,7 +738,7 @@ func land(impact: Vector2) -> void:
 		_later(1.3, _game_over)
 	elif result.visit_over:
 		_later(1.2, _next_visit)
-	thrower.mods = Rules.hand_mods(state)
+	thrower.mods = _hand_here()
 	_find_hint()
 	refresh()
 
@@ -739,7 +766,7 @@ func _next_visit() -> void:
 	clear_darts()
 	Rules.end_visit(state)
 	board.set_flash({})
-	thrower.mods = Rules.hand_mods(state)
+	thrower.mods = _hand_here()
 	_find_hint()
 	refresh()
 
@@ -751,6 +778,7 @@ func _stage_won(clear_gold: int) -> void:
 		return
 	stage_index += 1
 	orders = Orders.roll_orders()
+	drink = ""
 	step_back()
 	prepare_stage()
 	hud.callout("Game won +%d gold" % clear_gold, "mult")

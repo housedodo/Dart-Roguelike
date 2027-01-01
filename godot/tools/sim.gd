@@ -172,13 +172,13 @@ func _weakest(owned: Dictionary, slot: String, want: Callable) -> String:
 	return best
 
 
-## Options: mode, owned, dart, purse, sigma, house, classic, chase, route.
+## Options: mode, owned, dart, purse, sigma, house, classic, chase, route, drink.
 func play_game(index: int, options: Dictionary) -> Dictionary:
 	var house: int = options.house if options.has("house") else Heat.roll_house_bonus(random)
 	var s := Rules.new_stage(index, options.get("owned", {}), {
 		"mode": options.get("mode", "501"), "dart": options.get("dart", "house"),
 		"purse": options.get("purse", 0), "house": house,
-		"classic": options.get("classic", false), "rng": random,
+		"classic": options.get("classic", false), "rng": random, "drink": options.get("drink", ""),
 	})
 	var sigma: float = options.sigma
 	var chase: bool = options.get("chase", false)

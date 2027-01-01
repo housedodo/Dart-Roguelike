@@ -12,6 +12,7 @@ const Heat := preload("res://game/heat.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
+const Drinks := preload("res://game/drinks.gd")
 
 var g := Board.geometry()
 var failures := 0
@@ -29,7 +30,7 @@ func _initialize() -> void:
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
 		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
 		# The prize board.
-		test_prize_board, test_prize_throws, test_slots,
+		test_prize_board, test_prize_throws, test_slots, test_drinks,
 		# The sum shown on every dart.
 		test_sum_adds_up, test_sum_reads_plainly,
 	]
@@ -438,6 +439,32 @@ func test_slots() -> void:
 	check(Loadout.win(owned, "coinPurse") == "full", "not a fourth")
 	Loadout.swap(owned, "softLanding", "coinPurse")
 	check(Loadout.fitted(owned, "charm") == ["spareDarts", "masterKey", "coinPurse"], "charm swapped")
+	finished += 1
+
+
+func test_drinks() -> void:
+	check(Drinks.DRINKS.size() == 6, "six drinks")
+	var ale := Rules.hand_mods(hot_stage({"drink": "ale"}))
+	check(is_equal_approx(ale.sway, 0.8) and is_equal_approx(ale.scatter, 1.1), "ale")
+	var rum := hot_stage({"drink": "rum", "mode": "701"})
+	check(rum.heat == 2.0 and play_turns(rum, [[19, "single"]])[0].points == 38, "rum")
+	check(Rules.hand_mods(hot_stage({"drink": "coffee"})).hold_time == 2.0, "coffee")
+	var stout := hot_stage({"drink": "stout"})
+	stout.heat = 3.0
+	stout.visit = [{"hit": bed(5, "single")}]
+	Rules.end_visit(stout)
+	check(stout.heat == 3.0, "stout")
+	var scrumpy := hot_stage({"drink": "scrumpy", "mode": "701", "rng": func(): return 0.0})
+	Rules.throw_dart(scrumpy, bed(5, "single"))
+	var second: Dictionary = scrumpy.flash
+	check(not second.is_empty(), "scrumpy lights the second dart")
+	Rules.throw_dart(scrumpy, bed(9, "single"))
+	check(not scrumpy.flash.is_empty() and not Heat.on_spot(second, scrumpy.flash), "and the third, elsewhere")
+	var plain_one := hot_stage({"mode": "701"})
+	Rules.throw_dart(plain_one, bed(5, "single"))
+	check(plain_one.flash.is_empty(), "without it the second dart is dark")
+	var port := Rules.new_stage(0, {}, {"mode": "701", "drink": "port", "rng": func(): return 0.0})
+	check(play_turns(port, [[1, "single"], [2, "single"], [3, "single"]])[2].gold == 32, "port doubles orders")
 	finished += 1
 
 

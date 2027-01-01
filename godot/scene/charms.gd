@@ -1,18 +1,36 @@
-## Lucky charms on the shelf under the board, three at most. Each hops when it
-## does its work.
+## Lucky charms on the shelf under the board, three at most, each hopping when
+## it does its work. The drink for this game stands at the far end.
 extends Node3D
 
 const Parts := preload("res://scene/parts.gd")
+const Drinks := preload("res://game/drinks.gd")
 
 const TOP := 1.73 - 0.325  # the shelf
 const AT := [0.015, 0.068, 0.121]
 
 var _shown := {}  # id -> Node3D
 var _materials := {}
+var _glass: Node3D
+
+
+func set_drink(id: String) -> void:
+	if _glass:
+		remove_child(_glass)
+		_glass.queue_free()
+		_glass = null
+	if not id:
+		return
+	_glass = Node3D.new()
+	_glass.position = Vector3(-0.325, TOP, 0.04)
+	add_child(_glass)
+	var liquid: String = Drinks.DRINKS[id].colour
+	_disc(_glass, 0.022, 0.06, Vector3(0, 0.03, 0), liquid)
+	_disc(_glass, 0.0225, 0.01, Vector3(0, 0.065, 0), "f5ecd2")
+	_disc(_glass, 0.024, 0.005, Vector3(0, 0.0025, 0), "d9d6cc")
 
 
 func set_charms(ids: Array) -> void:
-	for child in get_children():
+	for child in get_children().filter(func(c): return c != _glass):
 		remove_child(child)
 		child.queue_free()
 	_shown = {}

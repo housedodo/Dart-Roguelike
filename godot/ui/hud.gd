@@ -4,9 +4,11 @@ extends Control
 
 const Upgrades := preload("res://game/upgrades.gd")
 const Loadout := preload("res://game/loadout.gd")
+const Drinks := preload("res://game/drinks.gd")
 
 signal pay_pressed
 signal swap_pressed(index: int)
+signal drink_pressed(index: int)
 signal dart_pressed(index: int)
 signal leave_pressed
 signal mute_pressed
@@ -28,12 +30,6 @@ const MUTED := Color("b89f78")
 const DANGER := Color("ff5c4d")
 const WIN := Color("6fdc7a")
 const RED_INK := Color("a8261b")
-
-const DRINKS := [
-	["Harbour Ale", "Cloudy, warm, generous."],
-	["Spiced Rum", "Smells of cloves and trouble."],
-	["Black Coffee", "Strong enough to stand a dart in."],
-]
 
 var dart_images := {}  # id -> Texture2D
 
@@ -242,6 +238,10 @@ func render(data: Dictionary) -> void:
 	for child in _perks.get_children():
 		_perks.remove_child(child)
 		child.queue_free()
+	if data.drink:
+		var glass := _chip("Drinking: " + Drinks.DRINKS[data.drink].name, true, 14)
+		glass.size_flags_horizontal = SIZE_SHRINK_END
+		_perks.add_child(glass)
 	# The dart, slot by slot.
 	for slot in Loadout.SLOTS:
 		var ids := Loadout.fitted(data.owned, slot)
@@ -458,17 +458,24 @@ func show_swap(offered: Dictionary, held: Array) -> void:
 	rows[1].add_child(_leave("Keep what you have"))
 
 
-## Names only for now: what the drinks do is still to be decided.
-func show_bar() -> void:
-	var rows := _panel(PARCHMENT, "The Bar",
-		["The barkeep is still deciding what these do. Nothing is on tap yet."], 2)
-	for drink in DRINKS:
-		var card := _card(Vector2(190, 190), Callable())
+## One glass a game: once bought, the rest wait for the next.
+func show_bar(gold: int, drink: String, closed: bool) -> void:
+	var intro := "One drink at a time. It lasts for one game. You have %d gold." % gold
+	if closed:
+		intro = "No drinks while a game is on."
+	elif drink:
+		intro = "Your %s will last the next game." % Drinks.DRINKS[drink].name
+	var rows := _panel(PARCHMENT, "The Bar", [intro], 2)
+	var ids := Drinks.DRINKS.keys()
+	for i in ids.size():
+		var glass: Dictionary = Drinks.DRINKS[ids[i]]
+		var card := _card(Vector2(176, 200), func(): drink_pressed.emit(i), ids[i] == drink)
 		var body: VBoxContainer = card.get_child(0)
-		_card_line(body, drink[0], 18, WOOD_DARK)
-		_card_line(body, drink[1], 15, WOOD_DARK)
-		_card_line(body, "Coming soon", 13, BRASS)
-		card.disabled = true
+		_card_line(body, "[%d]" % (i + 1), 13, WOOD_DARK)
+		_card_line(body, glass.name, 17, WOOD_DARK)
+		_card_line(body, glass.text, 14, WOOD_DARK)
+		_card_line(body, "In your glass" if ids[i] == drink else "%d gold" % glass.price, 14, BRASS)
+		card.disabled = closed or drink != "" or gold < glass.price
 		rows[0].add_child(card)
 	rows[1].add_child(_leave("Back"))
 

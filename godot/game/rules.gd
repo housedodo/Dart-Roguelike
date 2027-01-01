@@ -7,19 +7,22 @@ const Board := preload("res://game/board.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
+const Drinks := preload("res://game/drinks.gd")
 
 const HAT_TRICK_LIMIT := 3
 ## The Cellar Rat's beds. 1 and 5 are left out: they flank the 20.
 const CELLAR := [2, 3, 4, 6, 7]
 
 
-## Options: dart, purse, mode, house, rng, classic, orders. `classic` turns off
+## Options: dart, purse, mode, house, rng, classic, orders, drink. `classic` turns off
 ## Heat, streaks, the flashing spot and gold orders. `rng` returns 0 up to 1.
 static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
 	var stage: Dictionary = Config.STAGES[index]
 	var mode: String = options.get("mode", "501")
 	var game: Dictionary = Config.MODES[mode]
 	var mods := Upgrades.mods_for(owned, options.get("dart", "house"))
+	var drink: String = options.get("drink", "")
+	Drinks.apply(mods, drink)
 	var rng: Callable = options.get("rng", Callable())
 	var classic: bool = options.get("classic", false)
 	var purse: int = options.get("purse", 0)
@@ -32,8 +35,10 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 	var orders := []
 	if not classic:
 		orders = options.orders if options.has("orders") else Orders.roll_orders(rng)
+	if drink == "port":
+		orders = orders.map(func(o): return o.merged({"gold": o.gold * 2}, true))
 	return {
-		"index": index, "mode": mode, "mods": mods, "classic": classic,
+		"index": index, "mode": mode, "mods": mods, "classic": classic, "drink": drink,
 		"house": options.get("house", 0), "rng": rng,
 		"cricket": cricket,    # marks still needed by number; empty otherwise
 		"double_out": not cricket and stage.double_out,
@@ -49,7 +54,7 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 		"hat_tricks": 0,
 		"purse": purse,        # gold held, for Heavy Purse
 		"visit_purse": purse,  # frozen for the turn, so finish hints stay exact
-		"heat": 1.0,
+		"heat": Drinks.HEAD_START_HEAT if drink == "rum" else 1.0,
 		"streak": {"number": -1, "count": 0, "slipped": false},
 		"flash": {},           # the lit bed, on the third dart of each turn
 		"last_flash": {},
@@ -324,8 +329,10 @@ static func throw_dart(state: Dictionary, hit: Dictionary) -> Dictionary:
 	elif state.darts_left == 0:
 		state.status = "lost"
 		result.visit_over = true
-	# The spot lights up for the third dart of every turn.
-	if not state.classic and state.status == "playing" and not result.visit_over and state.visit.size() == 2:
+	# The spot lights up for the third dart of every turn, and on Scrumpy for
+	# the second too.
+	if not state.classic and state.status == "playing" and not result.visit_over \
+			and (state.visit.size() == 2 or (state.drink == "scrumpy" and state.visit.size() == 1)):
 		state.flash = Heat.roll_spot(state.rng, state.last_flash)
 	return result
 
@@ -334,7 +341,7 @@ static func end_visit(state: Dictionary) -> void:
 	# A turn with nothing hot in it lets the Heat cool halfway. For a Cellar
 	# Rat, small singles count as hot.
 	var warm := func(d): return Heat.GAIN.has(d.hit.ring) or (state.mods.cellar > 0.0 and _is_cellar(d.hit))
-	if not state.visit.any(warm):
+	if not state.visit.any(warm) and state.drink != "stout":
 		state.heat = _round2(1.0 + (state.heat - 1.0) / 2.0)
 	state.flash = {}
 	state.visit = []
