@@ -69,7 +69,8 @@ For 301/501/701, one dart scores:
 
 A multiplier from x1.0 to x5.0, shown as a meter.
 
-- After each dart it rises: treble +0.2, double +0.1, bull +0.3, outer bull +0.15.
+- After each dart it rises: treble +0.2, double +0.1, bull +0.3. The 25 adds
+  nothing: it is big and safe, and made aiming at the bull unbeatable.
 - A miss off the board, or a bust, resets it to x1.0.
 - A turn with no treble, double or bull cools it halfway back to x1.0.
 - Big events multiply it at once, and the dart completing them already counts:
@@ -123,6 +124,26 @@ numbers so the player has to give up scoring to get them.
 | Good Neighbours | Combo | 14 | 2 | Hit next door to your last number: +15%. |
 | Hat Trick | Combo | 26 | 1 | Three darts in one number: win a dart back. Three times a game. |
 | Heavy Purse | Combo | 16 | 1 | +1% score for every 4 gold you hold (up to +20%). |
+| Shanghai Shortcut | Route | 14 | 1 | Three darts in one number with a double among them, plus a single or treble, is a Shanghai. |
+| Silk Road | Route | 16 | 2 | Any number but 20: a new bed of the number you just hit scores +15 and adds 0.3 Heat. |
+| Shanghai Bounty | Route | 12 | 1 | A Shanghai wins 3 darts back and 20 gold. |
+| Wide Net | Route | 14 | 1 | A Big Fish only needs two darts in 20 or 19 (any bed) and a 25 or bull. |
+| Trophy Catch | Route | 12 | 1 | A Big Fish wins 3 darts back and 20 gold. |
+| Live Bait | Route | 16 | 1 | Bull and 25 score +5 and pay 1 gold. The bull adds 0.1 more Heat. |
+| Scenic Route | Route | 18 | 2 | Trebles on 1 to 18 score +12. |
+| Cellar Rat | Route | 14 | 1 | Singles on 2, 3, 4, 6 and 7 add 0.2 Heat. |
+| Underdog | Route | 16 | 1 | Streaks on 1 to 10 pay +25 more per set of three, and survive one stray dart. |
+
+### Route upgrades
+
+These reward playing something other than treble 20. Without them, a committed
+route player must not be far behind; with them, a route should beat the usual
+aim by 5 to 15 points. Give the simulated player a style for each route
+(Shanghai, Big Fish, Scenic, Bull, Cellar, Underdog) and test every route with
+it. A route upgrade tested by a player who only aims at T20 proves nothing.
+
+Underdog detail: one stray dart leaves the streak standing; a second in a row
+ends it.
 
 ## Darts (one active, swapped between games)
 
@@ -195,5 +216,10 @@ Check these rather than assume they carry over.
 - Coin Purse, Heavy Purse and Iron Elbow could not be measured: the test held
   no gold and did not model how long a player holds.
 - Score upgrades and Head Start do nothing in cricket.
+- Route results on game 4 of 501, average player, route aim against T20 aim:
+  Shanghai 52/45, Big Fish 51/46, Scenic 58/51, Bull 66/45 (still the strongest,
+  watch it), Cellar 49/46, Underdog 57/60 (not yet worth aiming for).
+- Before it was nerfed, the bull route reached 84% and Cellar Rat triggered by
+  accident because 1 and 5 sit beside treble 20.
 - Hunting orders earns 34 gold in game 1 instead of 21, but drops the game 4 win
   rate from 46% to 25%.

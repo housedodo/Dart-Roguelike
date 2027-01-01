@@ -56,6 +56,9 @@ const legal = (state, left, hit) =>
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// The Cellar Rat's beds. 1 and 5 are left out: they flank the 20.
+const isCellar = (hit) => hit.ring === 'single' && [2, 3, 4, 6, 7].includes(hit.number);
+
 // What a hit is worth and what it does to Heat. The context describes the
 // moment of the throw, so the finish hint can look ahead without changing state.
 export function scoreHit(state, hit, {
@@ -71,7 +74,10 @@ export function scoreHit(state, hit, {
   // Streak: the same number again and again.
   const same = hit.value > 0 && (hit.number === streak.number || (m.tentacles && isNeighbour(hit.number, streak.number)));
   const count = same ? streak.count : 0;
-  const nextStreak = { number: hit.value ? hit.number : null, count: hit.value ? count + 1 : 0 };
+  // An Underdog's run on a low number survives one stray dart, not two in a row.
+  const slip = !same && m.underdog && streak.number <= 10 && streak.count > 1 && !streak.slipped;
+  const nextStreak = slip ? { ...streak, slipped: true }
+    : { number: hit.value ? hit.number : null, count: hit.value ? count + 1 : 0 };
 
   if (!hit.value) {
     return { points: 0, sources, heat: state.classic ? heat : 1, streak: nextStreak, event: null, flashed: false, chalked: false };
@@ -91,12 +97,20 @@ export function scoreHit(state, hit, {
     if (m.trebleBonus) { flat += m.trebleBonus; note('Brass Trebles'); }
   }
   if (m.tentacles && neighbour) { flat += 5; note('Tentacles'); }
+  const ball = hit.ring === 'bull' || hit.ring === 'outerBull';
+  if (m.scenic && hit.ring === 'treble' && hit.number <= 18) { flat += m.scenic; note('Scenic Route'); }
+  if (m.bait && ball) { flat += 5 * m.bait; note('Live Bait'); }
+  // Silk Road: walking round the beds of one number within a turn.
+  const silk = m.silk && hit.number !== 20 && before.length && before.at(-1).number === hit.number
+    && before.every((h) => h.number !== hit.number || h.mult !== hit.mult);
+  if (silk) { flat += 15 * m.silk; note('Silk Road'); }
 
-  const event = state.classic ? null : bigEvent(before, hit);
+  const event = state.classic ? null : bigEvent(before, hit, m);
   let now = heat;
   let flashed = false;
   if (!state.classic) {
-    const run = Math.floor(count / STREAK.every) * STREAK.bonus;
+    const each = STREAK.bonus + (hit.number <= 10 ? m.underdog : 0);
+    const run = Math.floor(count / STREAK.every) * each;
     if (run) { flat += run; note('Streak'); }
     flat += state.house;
     if (event) now = Math.min(HEAT.max, now * HEAT.events[event]);
@@ -114,7 +128,9 @@ export function scoreHit(state, hit, {
     chalked = true;
     sources.length = 0;
   }
-  const nextHeat = state.classic ? heat : round2(Math.min(HEAT.max, now + (HEAT.gain[hit.ring] || 0)));
+  const extra = (silk ? 0.3 * m.silk : 0) + (hit.ring === 'bull' ? 0.1 * m.bait : 0)
+    + (isCellar(hit) ? m.cellar : 0);
+  const nextHeat = state.classic ? heat : round2(Math.min(HEAT.max, now + (HEAT.gain[hit.ring] || 0) + extra));
   return { points, sources, heat: nextHeat, streak: nextStreak, event, flashed, chalked };
 }
 
@@ -174,6 +190,7 @@ export function throwDart(state, hit) {
     : hit.ring === 'outerBull' ? GOLD.outerBull
     : GOLD[hit.ring] || 0;
   if (hit.ring === 'treble' || hit.ring === 'double') hitGold += state.mods.plunder;
+  if (hit.ring === 'bull' || hit.ring === 'outerBull') hitGold += state.mods.bait;
 
   const bust = !state.cricket && !legal(state, left, hit);
   if (bust) {
@@ -197,6 +214,10 @@ export function throwDart(state, hit) {
       result.hatTrick = true;
       state.dartsLeft += state.mods.hatTrick;
     }
+    if (left > 0 && ((event === 'Shanghai' && state.mods.bounty) || (event === 'Big Fish' && state.mods.trophy))) {
+      state.dartsLeft += 3;
+      result.bounty = true;
+    }
     result.visitOver = state.visit.length === 3 || left === 0 || state.dartsLeft <= 0;
   }
 
@@ -207,6 +228,7 @@ export function throwDart(state, hit) {
     else if (raw >= 100) result.awards.push({ name: 'Ton', gold: GOLD.ton });
   }
 
+  if (result.bounty) result.awards.push({ name: `${event} bounty`, gold: 20 });
   result.orders = advanceOrders(state.orders, hit, state.visit.map((d) => d.hit));
   const earned = hitGold + [...result.awards, ...result.orders].reduce((sum, a) => sum + a.gold, 0);
   result.gold = Math.round(earned * (1 + state.mods.goldBonus));
@@ -229,8 +251,10 @@ export function throwDart(state, hit) {
 }
 
 export function endVisit(state) {
-  // A turn with nothing hot in it lets the Heat cool halfway.
-  if (!state.visit.some((d) => HEAT.gain[d.hit.ring])) state.heat = round2(1 + (state.heat - 1) / 2);
+  // A turn with nothing hot in it lets the Heat cool halfway. For a Cellar
+  // Rat, small singles count as hot.
+  const warm = ({ hit }) => HEAT.gain[hit.ring] || (state.mods.cellar && isCellar(hit));
+  if (!state.visit.some(warm)) state.heat = round2(1 + (state.heat - 1) / 2);
   state.flash = null;
   state.visit = [];
   state.visitRaw = 0;

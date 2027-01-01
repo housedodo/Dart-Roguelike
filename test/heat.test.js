@@ -12,7 +12,8 @@ const bed = (number, ring) => {
   return scoreAt(p.x, p.y, g);
 };
 // No gold orders unless a test asks, and no spot unless a test sets one.
-const stage = (options, owned) => newStage(0, owned, { orders: [], ...options });
+// The spot is pinned to the bull so random flashes cannot change a result.
+const stage = (options, owned) => newStage(0, owned, { orders: [], rng: () => 0.999, ...options });
 const play = (s, ...darts) => darts.map(([n, ring]) => {
   const r = throwDart(s, bed(n, ring));
   if (s.visit.length === 3 && s.status === 'playing') endVisit(s);
@@ -106,4 +107,24 @@ test('a run opens short and never has cricket twice running', () => {
     assert.ok(['301', '501'].includes(modes[0]));
     assert.ok(modes.every((m, j) => MODES[m] && !(m === 'cricket' && modes[j - 1] === m)));
   }
+});
+
+test('route upgrades change what is worth throwing at', () => {
+  const s = stage({ mode: '701' }, { shortcut: 1, bounty: 1 });
+  const darts = s.dartsLeft;
+  const r = play(s, [6, 'single'], [6, 'double'], [6, 'single'])[2];
+  assert.equal(r.event, 'Shanghai');
+  assert.equal(s.dartsLeft, darts - 3 + 3);
+  assert.equal(play(stage({}, { wideNet: 1 }), [19, 'single'], [20, 'single'], [25, 'outerBull'])[2].event, 'Big Fish');
+  assert.equal(play(stage({}, { scenic: 1 }), [18, 'treble'])[0].points, 66);
+  const silk = stage({ mode: '701' }, { silk: 1 });
+  assert.equal(play(silk, [6, 'single'], [6, 'double'])[1].points, Math.floor((12 + 15) * 1));
+  const rat = stage({}, { cellar: 1 });
+  play(rat, [3, 'single']);
+  assert.equal(rat.heat, 1.2);
+  play(rat, [5, 'single']);
+  assert.equal(rat.heat, 1.2); // 1 and 5 are too easy to hit by accident
+  assert.equal(play(stage({}, { underdog: 1 }), ...Array(4).fill([7, 'single']))[3].points, 37);
+  const dog = play(stage({ mode: '701' }, { underdog: 1 }), ...[7, 7, 7, 19, 7, 19, 19, 7].map((n) => [n, 'single']));
+  assert.deepEqual([dog[4].points, dog[7].points], [37, 7]); // one stray forgiven, two are not
 });

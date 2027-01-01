@@ -25,7 +25,26 @@ function orderBed(s) {
   return single(o.progress ? 10 : 5);
 }
 
-function aim(s, chase) {
+// A player committed to a route. Returns null to fall back to the usual aim.
+function routeBed(s, route) {
+  const turn = s.visit.map((d) => d.hit);
+  if (route === 'shanghai' && s.score > 120) {
+    const number = turn[0]?.value ? turn[0].number : 18;
+    if (number < 1 || number > 20) return null;
+    const hit = (mult) => turn.some((h) => h.number === number && h.mult === mult);
+    return { number, ring: !hit(3) ? 'treble' : !hit(1) ? 'single' : 'double' };
+  }
+  if (route === 'fish' && s.score > 170 && turn.length === 2 && turn.every((h) => h.number === 20 || h.number === 19)) {
+    return { number: 25, ring: 'bull' };
+  }
+  if (route === 'scenic' && s.score > 66) return { number: 18, ring: 'treble' };
+  if (route === 'bull' && s.score > 100) return { number: 25, ring: 'bull' };
+  if (route === 'cellar' && s.score > 100 && s.heat < 3 && turn.length === 0) return { number: 7, ring: 'single' };
+  if (route === 'underdog' && s.score > 100) return { number: 7, ring: 'single' };
+  return null;
+}
+
+function aim(s, chase, route) {
   if (s.cricket) {
     const number = [20, 19, 18, 17, 16, 15, 25].find((n) => s.cricket[n]);
     return { number, ring: number === 25 ? 'bull' : 'treble' };
@@ -43,12 +62,14 @@ function aim(s, chase) {
     const bed = orderBed(s);
     if (bed) return bed;
   }
+  const bed = route && routeBed(s, route);
+  if (bed) return bed;
   if (s.score > 62) return { number: 20, ring: 'treble' };
   return { number: Math.max(1, Math.min(20, s.score - 32)), ring: 'single' };
 }
 
 export function playGame(index, {
-  mode = '501', owned = {}, dart = 'house', purse = 0, sigma, house = rollHouseBonus(random), classic = false, chase = false,
+  mode = '501', owned = {}, dart = 'house', purse = 0, sigma, house = rollHouseBonus(random), classic = false, chase = false, route = null,
 }) {
   const s = newStage(index, owned, { mode, dart, purse, house, classic, rng: random });
   const g = boardGeometry(s.mods);
@@ -61,7 +82,7 @@ export function playGame(index, {
     // Half the error comes from wobble, half from random spread.
     const spread = sigma * (Math.max(0.5, hand.sway) + Math.max(0.4, hand.scatter)) / 2;
     if (s.flash) out.flashChances++;
-    const t = aim(s, chase);
+    const t = aim(s, chase, route);
     const p = targetPoint(t.number, t.ring, g);
     const r = throwDart(s, scoreAt(p.x + gauss() * spread, p.y + gauss() * spread, g));
     out.darts++;

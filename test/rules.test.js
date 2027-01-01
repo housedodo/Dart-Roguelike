@@ -100,9 +100,10 @@ test('stack limits are respected by the shop', () => {
 
 const play = (state, ...beds) => beds.map(([n, ring]) => throwDart(state, bed(n, ring)));
 
-test('there are twenty effects', () => {
-  assert.equal(UPGRADES.length, 20);
-  assert.equal(new Set(UPGRADES.map((u) => u.id)).size, 20);
+test('there are 29 effects, nine of them routes', () => {
+  assert.equal(UPGRADES.length, 29);
+  assert.equal(new Set(UPGRADES.map((u) => u.id)).size, 29);
+  assert.equal(UPGRADES.filter((u) => u.kind === 'Route').length, 9);
 });
 
 test('combo effects add together and stop at the limit', () => {

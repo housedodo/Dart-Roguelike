@@ -391,6 +391,7 @@ function land(impact) {
     for (const award of result.awards) { if (award.name !== result.event + '!') callout(award.name, 'mult'); sfx.ton(); }
   }
   if (result.hatTrick) { callout('Hat Trick! +1 dart', 'mult'); sfx.ton(); }
+  if (result.bounty) { callout('Bounty! +3 darts', 'mult'); sfx.ton(); }
   if (result.gold) callout(`+${result.gold} gold`, 'mult');
   thrower.setMods(handMods(state));
 
