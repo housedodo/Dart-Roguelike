@@ -22,18 +22,14 @@ export function createThrower({ canvas, toBoard, canThrow, onThrow }) {
   let held = 0;
   let clock = 0;
   let mods = { sway: 1, scatter: 1, holdTime: 0 };
-  let last = null; // previous touch position, for relative dragging
 
   const clamp = () => {
     const r = Math.hypot(aim.x, aim.y);
     if (r > 230) { aim.x *= 230 / r; aim.y *= 230 / r; }
   };
-  // Mouse aims where it points. Touch drags the sight, so the finger never hides it.
   const move = (e) => {
-    const p = toBoard(e.clientX, e.clientY);
-    if (e.pointerType === 'mouse') Object.assign(aim, p);
-    else if (last) { aim.x += p.x - last.x; aim.y += p.y - last.y; }
-    last = p;
+    if (!canThrow() && !holding) return;
+    Object.assign(aim, toBoard(e.clientX, e.clientY));
     clamp();
   };
   const cancel = () => { holding = false; held = 0; };
@@ -41,10 +37,11 @@ export function createThrower({ canvas, toBoard, canThrow, onThrow }) {
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return cancel();
+    if (!canThrow()) return;
     canvas.setPointerCapture(e.pointerId);
-    last = null;
     move(e);
-    if (canThrow()) { holding = true; held = 0; }
+    holding = true;
+    held = 0;
   });
   canvas.addEventListener('pointerup', (e) => {
     if (e.button !== 0 || !holding) return;

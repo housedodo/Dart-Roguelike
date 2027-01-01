@@ -2,7 +2,7 @@
 // boardGeometry() the rules use, so upgrades stay truthful on every design.
 import * as THREE from 'three';
 import { SECTORS } from '../game/board.js';
-import { mat, mesh, woodMaterial, grainMaterial } from './lowpoly.js';
+import { mat, mesh, rand, woodMaterial, grainMaterial } from './lowpoly.js';
 
 const MM = 0.001;
 const STEP = Math.PI / 10;      // one sector
@@ -114,10 +114,10 @@ export function buildBoard(g, design) {
   const edge = 200 * s;    // outer edge of the number band
   const rimOut = 225 * s;
 
-  const cream = grainMaterial('#f0ddae', 0.22, 48);
-  const black = grainMaterial('#1d1714', 0.35, 48);
-  const red = grainMaterial('#d23a2a', 0.2, 48);
-  const green = grainMaterial('#1f9355', 0.2, 48);
+  const cream = grainMaterial('#f0ddae', 0.22, 48, 0);
+  const black = grainMaterial('#1d1714', 0.35, 48, 0);
+  const red = grainMaterial('#d23a2a', 0.2, 48, 0);
+  const green = grainMaterial('#1f9355', 0.2, 48, 0);
   for (const m of [cream, black, red, green]) {
     m.flatShading = true;
     m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping;
@@ -203,6 +203,20 @@ export function buildBoard(g, design) {
 
   const ink = d.rim === 'brass' ? 0xffd873 : 0xf5e6c8;
   SECTORS.forEach((n) => board.add(blockNumber(n, 190 * s, numberZ, 4.4 * s, ink)));
+
+  // Pinholes from years of play, thickest around the treble 20.
+  const hole = new THREE.MeshBasicMaterial({ color: 0x2a1c12 });
+  const dot = new THREE.PlaneGeometry(1.8, 1.8);
+  for (let i = 0; i < 70; i++) {
+    const near = i < 40;
+    const x = (rand() - 0.5) * (near ? 44 : 260) * s;
+    const y = (near ? 103 + (rand() - 0.5) * 60 : (rand() - 0.5) * 260) * s;
+    const r = Math.hypot(x, y);
+    if (r < g.outerBull || r > g.doubleIn - 2 || (r > g.trebleIn - 2 && r < g.trebleOut + 2)) continue;
+    const m = new THREE.Mesh(dot, hole);
+    m.position.set(x, y, d.single + 0.3);
+    board.add(m);
+  }
 
   board.scale.setScalar(MM);
   return board;

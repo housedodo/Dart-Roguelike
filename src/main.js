@@ -10,71 +10,136 @@ import { newStage, throwDart, endVisit } from './game/rules.js';
 import { checkout } from './game/checkout.js';
 import { UPGRADES, rollShop } from './game/upgrades.js';
 import { buildRoom } from './scene/room.js';
+import { buildTavern } from './scene/tavern.js';
 import { createDartboard, BOARD_DESIGN } from './scene/dartboard.js';
-import { createDart } from './scene/dart.js';
+import { DARTS, createDart } from './scene/darts.js';
 import { createHand } from './scene/hand.js';
 import { createPostFx } from './scene/postfx.js';
 import { createThrower } from './input/throw.js';
-import { renderHud, callout, showScreen, showShop, closeOverlay } from './ui/hud.js';
+import { createPlayer } from './player.js';
+import { renderHud, callout, setPrompt, showScreen, showShop, showDarts, showBar, closeOverlay } from './ui/hud.js';
 import { sfx, toggleMute } from './audio.js';
 
-// Internal render size: lower numbers are chunkier.
-const PIXEL_HEIGHT = 360;
-const MIN_PIXEL_WIDTH = 300; // keeps the board readable on narrow phones
+const PIXEL_HEIGHT = 360; // internal render height; lower is chunkier
+const ROAM_FOV = 64;
+
+// Names only for now: what the drinks do is still to be decided.
+const DRINKS = [
+  { name: 'Harbour Ale', text: 'Cloudy, warm, generous.' },
+  { name: 'Spiced Rum', text: 'Smells of cloves and trouble.' },
+  { name: 'Black Coffee', text: 'Strong enough to stand a dart in.' },
+];
+
+// Signs and the chalkboard are painted with the pixel font, so wait for it.
+await document.fonts.load('16px Silkscreen');
 
 // ---------- Scene ----------
+const app = document.getElementById('app');
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.BasicShadowMap; // hard, blocky shadow edges
+
+// Small pictures of each dart for the menu, drawn once before the game starts.
+function dartImages() {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x504030, 2.6));
+  const camera = new THREE.OrthographicCamera(-0.095, 0.095, 0.035, -0.035, 0.01, 2);
+  camera.position.set(1, 0.25, 0.08);
+  camera.lookAt(0, 0, 0.08);
+  renderer.setSize(95, 35, false);
+  renderer.setClearColor(0x000000, 0);
+  return Object.fromEntries(DARTS.map(({ id }) => {
+    const dart = createDart(id);
+    scene.add(dart);
+    renderer.render(scene, camera);
+    scene.remove(dart);
+    return [id, canvas.toDataURL()];
+  }));
+}
+const images = dartImages();
 const postfx = createPostFx(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d0a07);
-const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
-camera.position.set(0, BULL_HEIGHT, THROW_DISTANCE);
-// Dim fill only: the lamp, lanterns and candle do the real lighting.
-scene.add(new THREE.HemisphereLight(0xffd9b0, 0x1c0e14, 0.5));
-const fill = new THREE.DirectionalLight(0xffc890, 0.35);
+const camera = new THREE.PerspectiveCamera(ROAM_FOV, 1, 0.05, 30);
+camera.rotation.order = 'YXZ';
+// Dim fill only: lamps, candles and the fire do the real lighting.
+const ambient = new THREE.HemisphereLight(0xffd9b0, 0x3a2418, 0.5);
+scene.add(ambient);
+const fill = new THREE.DirectionalLight(0xffc890, 0.3);
 fill.position.set(0.3, 0.5, 1);
 scene.add(fill);
 
 const { room, update: updateRoom, chalkboard } = buildRoom();
+const tavern = buildTavern();
 const board = createDartboard();
 board.group.position.y = BULL_HEIGHT;
-scene.add(room, board.group);
+scene.add(room, tavern.group, board.group);
 const hand = createHand();
+
+// ---------- Run state ----------
+let run;       // { stageIndex, owned, gold, shop, darts, equipped }
+let state;     // current stage from rules.js
+let geometry;
+let view = 'roam';    // 'roam' | 'going' | 'line' | 'returning'
+let blend = 0;        // 0 = walking view, 1 = at the line
+let menu = null;      // 'title' | 'over' | 'shop' | 'darts' | 'bar'
+let busy = false;     // a dart is flying or the board is being cleared
+let flight;
+let stuck = [];
+let hint = null;
+let primaryAction = () => {};
+let timers = [];
+
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+// A stage has started once a dart has been thrown.
+const started = () => state.dartsLeft < STAGES[run.stageIndex].darts + state.mods.extraDarts || state.visit.length > 0;
+
+const player = createPlayer({
+  canvas, colliders: tavern.colliders, bounds: tavern.bounds,
+  active: () => view === 'roam' && !menu,
+});
+
+// ---------- Camera ----------
+const LINE = new THREE.Vector3(0, BULL_HEIGHT, THROW_DISTANCE);
+const lineFov = () => 2 * Math.atan(Math.max(0.98, 0.56 / camera.aspect) / 2 / THROW_DISTANCE) * 180 / Math.PI;
+
+function placeCamera() {
+  const t = blend * blend * (3 - 2 * blend);
+  camera.position.lerpVectors(player.position, LINE, t);
+  const yaw = Math.atan2(Math.sin(player.look.yaw), Math.cos(player.look.yaw)); // shortest turn
+  camera.rotation.set(player.look.pitch * (1 - t), yaw * (1 - t), 0);
+  camera.fov = THREE.MathUtils.lerp(ROAM_FOV, lineFov(), t);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
 
 function resize() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  const scale = 1 / Math.max(1, Math.min(h / PIXEL_HEIGHT, w / MIN_PIXEL_WIDTH));
+  const scale = 1 / Math.max(1, h / PIXEL_HEIGHT);
   const width = Math.round(w * scale);
-  const heightPx = Math.round(h * scale);
-  renderer.setSize(width, heightPx, false);
-  postfx.resize(width, heightPx);
+  const height = Math.round(h * scale);
+  renderer.setSize(width, height, false);
+  postfx.resize(width, height);
   camera.aspect = w / h;
-  // Show at least 0.98m of height and 0.56m of width around the board.
-  const height = Math.max(0.98, 0.56 / camera.aspect);
-  camera.fov = 2 * Math.atan(height / 2 / THROW_DISTANCE) * 180 / Math.PI;
-  camera.updateProjectionMatrix();
-  camera.updateMatrixWorld();
   hand.resize(camera.aspect);
-  // When the chalkboard is in view it replaces the HTML score box.
-  document.getElementById('app').classList.toggle('chalk-visible', height * camera.aspect >= 1.18);
+  placeCamera();
   outlineBoard();
-}
-
-function outlineBoard() {
-  if (!geometry) return;
-  const pixels = renderer.domElement.height / (2 * THROW_DISTANCE * Math.tan(camera.fov * Math.PI / 360));
-  postfx.setDetail(0.5, 0.5, board.radius() * pixels, BOARD_DESIGN.outline);
 }
 window.addEventListener('resize', resize);
 
+// The board gets finer outlines, but only while it is centred on screen.
+function outlineBoard() {
+  if (!geometry) return;
+  const pixels = renderer.domElement.height / (2 * THROW_DISTANCE * Math.tan(lineFov() * Math.PI / 360));
+  postfx.setDetail(0.5, 0.5, view === 'line' ? board.radius() * pixels : 0, BOARD_DESIGN.outline);
+}
+
 // Screen pixel -> millimetres on the board plane, and back.
-const ray = new THREE.Raycaster();
 const FACE_Z = BOARD_DESIGN.single / 1000; // aim at the tiles, not the board body
+const ray = new THREE.Raycaster();
 const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -FACE_Z);
 const tmp = new THREE.Vector3();
 function toBoard(clientX, clientY) {
@@ -90,35 +155,12 @@ function toScreen(x, y) {
   return [(tmp.x + 1) / 2 * canvas.clientWidth, (1 - tmp.y) / 2 * canvas.clientHeight];
 }
 
-// ---------- Run state ----------
-let run;      // { stageIndex, owned, gold }
-let state;    // current stage state from rules.js
-let geometry;
-let mode;     // 'title' | 'play' | 'flying' | 'pause' | 'shop' | 'over'
-let flight;
-let stuck = [];
-let hint = null;
-let shop;
-let primaryAction = () => {};
-let timers = [];
-
-const later = (ms, fn) => timers.push(setTimeout(fn, ms));
-
-const thrower = createThrower({
-  canvas, toBoard,
-  canThrow: () => mode === 'play',
-  onThrow: launch,
-});
-
+// ---------- HUD ----------
 function hud() {
   renderHud({
     state, stage: STAGES[run.stageIndex], stageIndex: run.stageIndex, stageCount: STAGES.length,
     gold: run.gold, owned: run.owned, upgrades: UPGRADES, hint,
   });
-  drawChalk();
-}
-
-function drawChalk() {
   const budget = STAGES[run.stageIndex].darts + state.mods.extraDarts;
   chalkboard.draw({
     title: `501 - ${run.stageIndex + 1}/${STAGES.length}`,
@@ -134,12 +176,8 @@ function clearDarts() {
   stuck = [];
 }
 
-function screen(options) {
-  primaryAction = options.onAction;
-  showScreen(options);
-}
-
-function startStage() {
+// Set up the stage (also after buying, so upgrades apply before the first dart).
+function prepareStage() {
   clearDarts();
   state = newStage(run.stageIndex, run.owned);
   geometry = boardGeometry(state.mods);
@@ -148,42 +186,137 @@ function startStage() {
   thrower.setMods(state.mods);
   hint = checkout(state);
   hud();
-  const stage = STAGES[run.stageIndex];
-  mode = 'pause';
-  screen({
-    title: stage.name,
-    lines: [`Clear ${state.score} in ${state.dartsLeft} darts.`,
-      state.doubleOut ? 'Finish on a double or the bull.' : 'Any finish counts.'],
-    action: 'Step up',
-    onAction: () => { closeOverlay(); mode = 'play'; },
+}
+
+// ---------- Menus ----------
+function openMenu(name) {
+  menu = name;
+  player.unlock();
+  thrower.cancel();
+  setPrompt(null);
+}
+function closeMenu() {
+  menu = null;
+  closeOverlay();
+  if (view === 'roam') player.lock();
+}
+
+function screen(name, options) {
+  openMenu(name);
+  primaryAction = options.onAction;
+  showScreen(options);
+}
+
+function openShop() {
+  openMenu('shop');
+  primaryAction = closeMenu;
+  showShop({
+    gold: run.gold, owned: run.owned, ...run.shop, closed: started(),
+    onBuy: buy, onReroll: reroll, onLeave: closeMenu,
   });
 }
 
-function newRun() {
-  timers.forEach(clearTimeout);
-  timers = [];
-  flight && scene.remove(flight.dart);
-  flight = null;
-  thrower.cancel();
-  run = { stageIndex: 0, owned: {}, gold: 0 };
-  startStage();
-  mode = 'title';
-  screen({
-    title: 'Last Orders: 501',
-    lines: ['Five taverns. 501 points each. Fewer darts every time.',
-      'Point to aim, <b>hold</b> to steady your hand, <b>release</b> to throw. Hold too long and your arm tires. Right-click cancels.',
-      'Trebles, doubles, bulls and big visits pay gold. Spend it between taverns.'],
-    action: 'Play',
-    onAction: () => startStage(),
+function buy(i) {
+  const u = run.shop.offers[i];
+  if (!u || started() || run.shop.sold.has(u.id) || run.gold < u.cost) return;
+  run.gold -= u.cost;
+  run.owned[u.id] = (run.owned[u.id] || 0) + 1;
+  run.shop.sold.add(u.id);
+  sfx.buy();
+  prepareStage();
+  openShop();
+}
+
+function reroll() {
+  if (started() || run.gold < run.shop.rerollCost) return;
+  run.gold -= run.shop.rerollCost;
+  run.shop = { offers: rollShop(run.owned), sold: new Set(), rerollCost: run.shop.rerollCost + 2 };
+  hud();
+  openShop();
+}
+
+function openDarts() {
+  openMenu('darts');
+  primaryAction = closeMenu;
+  showDarts({
+    gold: run.gold, darts: DARTS, images, owned: run.darts, equipped: run.equipped,
+    onPick: pickDart, onLeave: closeMenu,
   });
+}
+
+function pickDart(i) {
+  const d = DARTS[i];
+  if (!d) return;
+  if (!run.darts.has(d.id)) {
+    if (run.gold < d.price) return;
+    run.gold -= d.price;
+    run.darts.add(d.id);
+    sfx.buy();
+  }
+  run.equipped = d.id;
+  hand.setDart(d.id);
+  hud();
+  openDarts();
+}
+
+function openBar() {
+  openMenu('bar');
+  primaryAction = closeMenu;
+  showBar({ drinks: DRINKS, onLeave: closeMenu });
+}
+
+// ---------- The throwing line ----------
+const PROMPTS = {
+  line: 'Step up to the line',
+  darts: 'Look at the dart wall',
+  upgrades: 'Buy upgrades',
+  bar: 'Order at the bar',
+};
+
+function nearest() {
+  const { x, z } = player.position;
+  return Object.entries(tavern.stations).find(([, [sx, sz, reach]]) => Math.hypot(x - sx, z - sz) < reach)?.[0];
+}
+
+function stepUp() {
+  view = 'going';
+  player.unlock();
+  setPrompt(null);
+}
+
+function stepBack() {
+  if (view !== 'line' || busy) return;
+  thrower.cancel();
+  view = 'returning';
+  // Come back facing the board, just behind the line.
+  player.position.set(0, player.position.y, THROW_DISTANCE + 0.3);
+  player.look.yaw = 0;
+  player.look.pitch = -0.02;
+  outlineBoard();
+}
+
+function interact() {
+  if (view === 'line') return stepBack();
+  if (view !== 'roam') return;
+  const station = nearest();
+  if (station === 'line') stepUp();
+  else if (station === 'upgrades') openShop();
+  else if (station === 'darts') openDarts();
+  else if (station === 'bar') openBar();
 }
 
 // ---------- Throwing ----------
+const thrower = createThrower({
+  canvas, toBoard,
+  canThrow: () => view === 'line' && !menu && !busy && state.status === 'playing',
+  onThrow: launch,
+});
+
 function launch(impact) {
-  mode = 'flying';
+  busy = true;
   hand.flick();
   sfx.throw();
-  const dart = createDart();
+  const dart = createDart(run.equipped);
   const to = new THREE.Vector3(impact.x / 1000, BULL_HEIGHT + impact.y / 1000,
     board.surfaceZ(impact.x, impact.y) - 0.004); // the point sinks in a little
   const from = new THREE.Vector3(0.09, BULL_HEIGHT - 0.14, THROW_DISTANCE - 0.55);
@@ -237,122 +370,146 @@ function land(impact) {
   }
   if (result.gold) callout(`+${result.gold} gold`, 'mult');
 
+  if (state.status === 'won') run.gold += result.clearGold;
   hint = state.status === 'playing' ? checkout(state) : null;
   hud();
 
   if (state.status === 'won') {
-    run.gold += result.clearGold;
-    mode = 'pause';
     sfx.win();
     later(1300, () => stageWon(result.clearGold));
   } else if (state.status === 'lost') {
-    mode = 'pause';
     later(1300, gameOver);
   } else if (result.visitOver) {
-    mode = 'pause';
     later(1200, () => {
       clearDarts();
       endVisit(state);
       hint = checkout(state);
       hud();
-      mode = 'play';
+      busy = false;
     });
   } else {
-    mode = 'play';
+    busy = false;
   }
 }
 
-// ---------- Between stages ----------
 function stageWon(clearGold) {
-  hud();
+  busy = false;
   if (run.stageIndex === STAGES.length - 1) {
-    mode = 'over';
-    screen({
+    screen('over', {
       title: 'Champion of the coast!',
-      lines: ['You cleared all five taverns.', `Gold left in your purse: ${run.gold}.`],
+      lines: ['You cleared all five games.', `Gold left in your purse: ${run.gold}.`],
       action: 'New run', onAction: newRun,
     });
     return;
   }
   run.stageIndex += 1;
-  shop = { offers: rollShop(run.owned), sold: new Set(), rerollCost: 3 };
-  mode = 'shop';
-  callout(`Stage clear +${clearGold} gold`, 'mult');
-  openShop();
-}
-
-function openShop() {
+  run.shop = { offers: rollShop(run.owned), sold: new Set(), rerollCost: 3 };
+  stepBack();
+  prepareStage();
   const next = STAGES[run.stageIndex];
-  primaryAction = startStage;
-  showShop({
-    gold: run.gold, owned: run.owned, ...shop,
-    nextStage: `${next.name}, ${next.darts} darts, ${next.doubleOut ? 'double out' : 'straight out'}.`,
-    onBuy: buy, onReroll: reroll, onNext: startStage,
-  });
-  $gold.textContent = `${run.gold} gold`;
-}
-const $gold = document.getElementById('gold');
-
-function buy(i) {
-  const u = shop.offers[i];
-  if (!u || shop.sold.has(u.id) || run.gold < u.cost) return;
-  run.gold -= u.cost;
-  run.owned[u.id] = (run.owned[u.id] || 0) + 1;
-  shop.sold.add(u.id);
-  sfx.buy();
-  openShop();
-}
-
-function reroll() {
-  if (run.gold < shop.rerollCost) return;
-  run.gold -= shop.rerollCost;
-  shop.rerollCost += 2;
-  shop.offers = rollShop(run.owned);
-  shop.sold = new Set();
-  openShop();
+  callout(`Game won +${clearGold} gold`, 'mult');
+  callout(`Next: ${next.darts} darts${next.doubleOut ? ', double out' : ''}`);
 }
 
 function gameOver() {
-  mode = 'over';
-  screen({
+  screen('over', {
     title: 'Last orders!',
-    lines: [`Out of darts with ${state.score} to go.`, `You reached tavern ${run.stageIndex + 1} of ${STAGES.length}.`],
+    lines: [`Out of darts with ${state.score} to go.`, `You reached game ${run.stageIndex + 1} of ${STAGES.length}.`],
     action: 'Try again', onAction: newRun,
+  });
+}
+
+function newRun() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  if (flight) scene.remove(flight.dart);
+  flight = null;
+  busy = false;
+  view = 'roam';
+  blend = 0;
+  thrower.cancel();
+  player.reset();
+  run = {
+    stageIndex: 0, owned: {}, gold: 0, equipped: 'house', darts: new Set(['house']),
+    shop: { offers: rollShop({}), sold: new Set(), rerollCost: 3 },
+  };
+  hand.setDart('house');
+  prepareStage();
+  screen('title', {
+    title: 'Last Orders: 501',
+    lines: ['Five games of 501. Fewer darts every time.',
+      'Walk with <b>W A S D</b>, look with the mouse, press <b>E</b> to use things.',
+      'At the line: point to aim, <b>hold</b> to steady your hand, <b>release</b> to throw. Right-click cancels, <b>E</b> steps back.',
+      'Upgrades and darts are on the right, the bar is on the left.'],
+    action: 'Come in', onAction: closeMenu,
   });
 }
 
 // ---------- Controls ----------
 const mute = document.getElementById('mute');
 const setMute = () => { mute.firstChild.textContent = toggleMute() ? 'Sound off ' : 'Sound on '; };
-mute.addEventListener('click', setMute);
+mute.addEventListener('click', () => { setMute(); mute.blur(); });
 document.getElementById('restart').addEventListener('click', newRun);
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key.toLowerCase();
+  const inShop = menu === 'shop' || menu === 'darts' || menu === 'bar';
   if (key === ' ') {
     e.preventDefault(); // stops a focused button from firing a second time
-    if (mode !== 'play' && mode !== 'flying' && !document.getElementById('overlay').hidden) primaryAction();
+    if (menu) primaryAction();
   } else if (key === 'm') setMute();
   else if (key === 'n') newRun();
+  else if (inShop && (key === 'e' || key === 'escape')) closeMenu();
+  else if (menu === 'shop' && key === 'r') reroll();
+  else if (menu === 'shop' && '123'.includes(key)) buy(Number(key) - 1);
+  else if (menu === 'darts' && '1234567'.includes(key)) pickDart(Number(key) - 1);
+  else if (menu) return;
+  else if (key === 'e') interact();
+  else if (key === 'q' || (key === 'escape' && !thrower.holding)) stepBack();
   else if (key === 'escape') thrower.cancel();
-  else if (mode === 'shop' && key === 'r') reroll();
-  else if (mode === 'shop' && '123'.includes(key)) buy(Number(key) - 1);
 });
 
 // ---------- Loop ----------
 const reticle = document.getElementById('reticle');
 const clock = new THREE.Clock();
+const emptyScene = new THREE.Scene();
 let time = 0;
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   time += dt;
+
+  if (view === 'roam' && !menu) {
+    player.update(dt);
+    const station = nearest();
+    setPrompt(station ? PROMPTS[station] : null);
+  } else if (view === 'going') {
+    blend = Math.min(1, blend + dt / 0.6);
+    if (blend === 1) {
+      view = 'line';
+      outlineBoard();
+      const stage = STAGES[run.stageIndex];
+      if (!started()) callout(stage.name, 'mult');
+    }
+  } else if (view === 'returning') {
+    blend = Math.max(0, blend - dt / 0.5);
+    if (blend === 0) {
+      view = 'roam';
+      player.lock();
+    }
+  }
+  placeCamera();
+  app.dataset.view = view;
+  // A little brighter while walking, moodier at the line.
+  ambient.intensity = THREE.MathUtils.lerp(1.25, 0.5, blend);
+
   thrower.update(dt);
   fly(dt);
   updateRoom(time);
+  tavern.update(time);
 
-  const aiming = mode === 'play';
+  const aiming = view === 'line' && !busy && !menu;
   reticle.hidden = !aiming;
   if (aiming) {
     const [x, y] = toScreen(thrower.aim.x + thrower.wobble.x, thrower.aim.y + thrower.wobble.y);
@@ -366,10 +523,8 @@ renderer.setAnimationLoop(() => {
     drawing: thrower.holding, hasDart: state.dartsLeft > 0,
   });
 
-  postfx.render(scene, camera, hand.scene, hand.camera);
+  postfx.render(scene, camera, view === 'line' ? hand.scene : emptyScene, hand.camera);
 });
 
-resize();
 newRun();
-// The chalkboard needs the pixel font, which loads after the first frame.
-document.fonts.load('16px Silkscreen').then(drawChalk);
+resize();

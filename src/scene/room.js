@@ -34,7 +34,7 @@ function lantern(x, y) {
     m.castShadow = false; // the light sits inside
     return m;
   };
-  g.add(shell(new THREE.BoxGeometry(0.009, 0.5, 0.009), iron, 0.33));
+  g.add(shell(new THREE.BoxGeometry(0.009, 1, 0.009), iron, 0.57)); // up to the ceiling
   g.add(shell(new THREE.CylinderGeometry(0.012, 0.048, 0.036, 6), iron, 0.075));
   g.add(lit(new THREE.CylinderGeometry(0.044, 0.03, 0.065, 6), 0xffb845, 0, 0.026, 0));
   g.add(lit(new THREE.CylinderGeometry(0.03, 0.018, 0.04, 6), 0xffa030, 0, -0.027, 0));
@@ -169,17 +169,15 @@ function barrel(x, y, z) {
 }
 
 function wall(room) {
-  // Back planks
-  const planks = ['#4a2a18', '#432514', '#512f1b', '#3e2213'].map((c) => woodMaterial(c));
-  for (let i = 0; i < 30; i++) {
-    room.add(box(0.118, 3.2, 0.04, planks[(i * 7) % 4], -1.75 + i * 0.12, 1.7, WALL_Z - 0.022));
+  const planks = ['#4a2a18', '#432514', '#512f1b', '#3e2213'].map((c) => woodMaterial(c, { repeat: 2 }));
+  for (let i = 0; i < 50; i++) {
+    room.add(box(0.12, 3, 0.04, planks[(i * 7) % 4], -2.94 + i * 0.12, 1.5, WALL_Z - 0.022));
   }
-  // Timber frame
-  const beam = woodMaterial('#5a331d');
-  const rail = woodMaterial('#5a331d', { horizontal: true });
-  for (const x of [-0.71, 0.71, -1.45, 1.45]) room.add(box(0.075, 3.2, 0.06, beam, x, 1.7, WALL_Z + 0.01));
-  room.add(box(3.4, 0.07, 0.07, rail, 0, H + 0.43, WALL_Z + 0.02));
-  room.add(box(3.4, 0.045, 0.05, rail, 0, H - 0.38, WALL_Z + 0.01));
+  const beam = woodMaterial('#5a331d', { repeat: 2 });
+  const rail = woodMaterial('#5a331d', { horizontal: true, repeat: 6 });
+  for (const x of [-0.71, 0.71, -1.6, 1.6, -2.94, 2.94]) room.add(box(0.075, 3, 0.06, beam, x, 1.5, WALL_Z + 0.01));
+  room.add(box(6, 0.07, 0.07, rail, 0, H + 0.43, WALL_Z + 0.02));
+  room.add(box(6, 0.045, 0.05, rail, 0, H - 0.43, WALL_Z + 0.01));
 }
 
 function shelf(room) {
@@ -227,21 +225,18 @@ export function buildRoom() {
 
   const candle = shelf(room);
 
-  room.add(barrel(-0.54, H - 0.47, 0.09), barrel(0.62, H - 0.45, 0.07));
+  // A small barrel on a bracket shelf each side of the board.
+  const bracket = woodMaterial('#5a331d', { horizontal: true });
+  for (const [x, y] of [[-0.56, H - 0.47], [0.64, H - 0.45]]) {
+    room.add(barrel(x, y, 0.06), box(0.28, 0.03, 0.22, bracket, x, y - 0.13, 0.05),
+      box(0.04, 0.14, 0.14, bracket, x, y - 0.21, -0.01));
+  }
   // Soft bounce from below so the shelf and barrels do not vanish.
   for (const x of [-0.5, 0.5]) {
     const bounce = new THREE.PointLight(0xff8a30, 0.045, 0.9, 2);
     bounce.position.set(x, H - 0.28, 0.28);
     room.add(bounce);
   }
-  for (const [i, color] of [0x7a2a22, 0x2f4a5a, 0x8a6a34].entries()) {
-    const book = box(0.14 - i * 0.012, 0.03, 0.09, color, 0.36, H - 0.515 + i * 0.031, 0.04);
-    book.rotation.y = (i - 1) * 0.14;
-    room.add(book);
-  }
-
-  // Floor, for depth on tall screens.
-  room.add(box(4, 0.05, 3, woodMaterial('#2b1a10'), 0, H - 0.9, 1.4));
 
   const update = (t) => {
     const flicker = (p) => 1 + Math.sin(t * 7 + p) * 0.04 + Math.sin(t * 17 + p * 3) * 0.03;

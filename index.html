@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Last Orders: 501</title>
-  <meta name="claude:search" content="A first-person low-poly darts roguelike in a candlelit pixel tavern. Aim and throw to clear 501 across five stages with fewer darts each time, and buy upgrades between them.">
+  <meta name="claude:search" content="A first-person low-poly darts roguelike in a worn pixel tavern. Walk the room, throw 501 across five games with fewer darts each time, and buy upgrades and new dart designs. For mouse and keyboard.">
 </head>
 <body>
   <div id="app" class="tavern-viewport">
@@ -14,9 +14,10 @@
     <div class="tavern-gold-hud" id="gold"></div>
     <div id="perks" class="tavern-chip-strip"></div>
     <div id="callouts"></div>
+    <div id="prompt" class="tavern-chip" data-active="true" hidden></div>
     <div id="visit" class="tavern-chip-strip"></div>
     <div class="tavern-dock">
-      <span class="tavern-chip" id="hint"></span>
+      <span class="tavern-chip" id="finish"></span>
       <button class="tavern-btn" id="mute">Sound on <span class="tavern-keycap">M</span></button>
       <button class="tavern-btn" id="restart">New run <span class="tavern-keycap">N</span></button>
     </div>

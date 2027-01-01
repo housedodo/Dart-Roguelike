@@ -27,12 +27,16 @@ const fragmentShader = /* glsl */ `
   }
 
   // 1.0 on the far side of a depth jump, which draws the line outside a shape.
+  // 1/distance changes evenly across any flat surface, so floors and walls seen
+  // at a slant give zero here and only real steps are outlined.
   float edge(sampler2D map, vec2 range, float jump) {
-    float here = dist(map, vUv, range);
-    float near = min(
-      min(dist(map, vUv + vec2(texel.x, 0.0), range), dist(map, vUv - vec2(texel.x, 0.0), range)),
-      min(dist(map, vUv + vec2(0.0, texel.y), range), dist(map, vUv - vec2(0.0, texel.y), range)));
-    return step(jump, here - near);
+    float z = dist(map, vUv, range);
+    float q = 1.0 / z;
+    vec2 x = vec2(texel.x, 0.0);
+    vec2 y = vec2(0.0, texel.y);
+    float sx = 1.0 / dist(map, vUv + x, range) + 1.0 / dist(map, vUv - x, range) - 2.0 * q;
+    float sy = 1.0 / dist(map, vUv + y, range) + 1.0 / dist(map, vUv - y, range) - 2.0 * q;
+    return step(jump, max(sx, sy) * z * z);
   }
 
   float bayer(vec2 p) {

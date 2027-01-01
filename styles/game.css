@@ -1,7 +1,8 @@
 /* Layout specific to the dart game. The reusable look is in tavern.css. */
 html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden; }
 #app { position: fixed; inset: 0; }
-#scene { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; cursor: grab; }
+#app[data-view='line'] #scene { cursor: crosshair; }
 
 #reticle { position: absolute; left: 0; top: 0; z-index: 2; width: 0; height: 0; pointer-events: none; }
 #reticle i { position: absolute; background: var(--text); box-shadow: 0 0 0 1px var(--void); }
@@ -32,7 +33,7 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 
 #overlay { position: absolute; inset: 0; z-index: 5; display: flex; padding: 16px; overflow: auto; background: rgba(13, 10, 7, 0.72); }
 #overlay[hidden] { display: none; }
-.panel { margin: auto; max-width: 720px; text-align: center; }
+.panel { margin: auto; max-width: 760px; text-align: center; }
 .panel h1 { margin: 0 0 16px; font-family: var(--font-title); font-size: clamp(20px, 4vw, 32px); color: var(--gold); text-shadow: 3px 3px 0 var(--void); }
 .panel p { margin: 8px auto; max-width: 520px; font: 22px/1.15 var(--font-body); }
 .panel .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 18px; }
@@ -45,20 +46,16 @@ html, body { margin: 0; height: 100%; background: var(--void); overflow: hidden;
 /* Compact controls in the corner keep the shelf in view. */
 .tavern-dock { right: auto; justify-content: flex-start; background: none; }
 .tavern-dock .tavern-btn { padding: 6px 9px; font-size: 11px; }
-.chalk-visible #scorebox { display: none; }
 #visit { bottom: 14px; }
 
-@media (max-width: 900px) {
-  #visit { bottom: 62px; }
-}
+/* Walking shows the score box; at the line the chalkboard takes over. */
+#app[data-view='line'] #scorebox { display: none; }
+#app:not([data-view='line']) #visit,
+#app:not([data-view='line']) #finish { display: none; }
 
-@media (max-width: 640px) {
-  .tavern-dock { right: 0; justify-content: center; }
-  #perks { display: none; }
-  #score { font-size: 28px; }
-  #scorebox { min-width: 0; }
-  #callouts { top: 20%; }
-  #visit { bottom: 118px; }
-  #hint { flex-basis: 100%; text-align: center; }
-  .panel .tavern-card { width: 100%; max-width: 300px; min-height: 0; }
-}
+#prompt { position: absolute; left: 50%; bottom: 18%; z-index: 3; transform: translateX(-50%); padding: 9px 14px; font-size: 14px; white-space: nowrap; }
+#prompt[hidden] { display: none; }
+
+.tavern-card--slim { width: 158px; min-height: 190px; gap: 6px; font-size: 18px; }
+.tavern-card--slim img { width: 100%; image-rendering: pixelated; background: var(--wood-dark); }
+.tavern-card.is-equipped { box-shadow: inset 0 0 0 4px var(--brass-bright), 6px 6px 0 var(--void); }

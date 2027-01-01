@@ -1,4 +1,4 @@
-// All DOM updates: score box, chips, callouts and the overlay screens.
+// All DOM updates: score box, chips, callouts, prompts and the menus.
 const $ = (id) => document.getElementById(id);
 
 export function renderHud({ state, stage, stageIndex, stageCount, gold, owned, upgrades, hint }) {
@@ -22,12 +22,20 @@ export function renderHud({ state, stage, stageIndex, stageCount, gold, owned, u
     const el = document.createElement('span');
     el.className = 'tavern-chip';
     el.dataset.active = 'true';
-    el.title = u.text;
     el.textContent = owned[u.id] > 1 ? `${u.name} x${owned[u.id]}` : u.name;
     return el;
   }));
 
-  $('hint').textContent = hint ? `Finish: ${hint.map((b) => b.label).join(' ')}` : 'Hold to aim, release to throw';
+  $('finish').textContent = hint ? `Finish: ${hint.map((b) => b.label).join(' ')}` : 'Hold to aim, release to throw';
+}
+
+export function setPrompt(text) {
+  const el = $('prompt');
+  el.hidden = !text;
+  if (text && el.dataset.text !== text) {
+    el.dataset.text = text;
+    el.innerHTML = `<span class="tavern-keycap">E</span> ${text}`; // our own strings only
+  }
 }
 
 export function callout(text, kind = '') {
@@ -35,7 +43,7 @@ export function callout(text, kind = '') {
   el.className = `tavern-callout ${kind ? `tavern-callout--${kind}` : ''}`;
   el.textContent = text;
   $('callouts').append(el);
-  setTimeout(() => el.remove(), 1400);
+  setTimeout(() => el.remove(), 1600);
 }
 
 export const closeOverlay = () => { $('overlay').hidden = true; };
@@ -49,24 +57,27 @@ const button = (className, html, onClick) => {
   return el;
 };
 
-// A simple screen: title, paragraphs, one primary button.
-export function showScreen({ title, lines, action, onAction }) {
-  const panel = document.createElement('div');
-  panel.className = 'panel tavern-stage tavern-felt--parchment';
-  panel.innerHTML = `<h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}<div class="row"></div>`;
-  panel.querySelector('.row').append(
-    button('tavern-btn tavern-btn--primary', `${action} <span class="tavern-keycap">Space</span>`, onAction));
-  $('overlay').replaceChildren(panel);
+function panel(felt, title, intro, rows = 1) {
+  const el = document.createElement('div');
+  el.className = `panel tavern-stage tavern-felt--${felt}`;
+  el.innerHTML = `<h1>${title}</h1>${intro.map((l) => `<p>${l}</p>`).join('')}${'<div class="row"></div>'.repeat(rows)}`;
+  $('overlay').replaceChildren(el);
   $('overlay').hidden = false;
+  return el.querySelectorAll('.row');
 }
 
-export function showShop({ gold, offers, sold, owned, rerollCost, nextStage, onBuy, onReroll, onNext }) {
-  const panel = document.createElement('div');
-  panel.className = 'panel tavern-stage tavern-felt--green';
-  panel.innerHTML = `<h1>The Back Room</h1><p>You have <b>${gold} gold</b>. Next up: ${nextStage}</p>
-    <div class="row"></div><div class="row"></div>`;
-  const [cards, actions] = panel.querySelectorAll('.row');
+const leave = (label, onClick) =>
+  button('tavern-btn tavern-btn--primary', `${label} <span class="tavern-keycap">Space</span>`, onClick);
 
+// Title and game-over screens.
+export function showScreen({ title, lines, action, onAction }) {
+  const [row] = panel('parchment', title, lines);
+  row.append(leave(action, onAction));
+}
+
+export function showShop({ gold, offers, sold, owned, rerollCost, closed, onBuy, onReroll, onLeave }) {
+  const intro = closed ? 'Closed while a game is on. Come back when it is won.' : `You have <b>${gold} gold</b>.`;
+  const [cards, actions] = panel('green', 'Upgrades', [intro], 2);
   offers.forEach((u, i) => {
     const bought = sold.has(u.id);
     const card = button(`tavern-card ${u.kind === 'Score' ? 'tavern-card--red' : ''} ${bought ? 'tavern-card--back' : ''}`,
@@ -74,14 +85,35 @@ export function showShop({ gold, offers, sold, owned, rerollCost, nextStage, onB
         : `<span>${u.kind} <span class="tavern-keycap">${i + 1}</span></span><b>${u.name}</b>
            <span>${u.text}</span><span>Owned ${owned[u.id] || 0}/${u.max}</span><span class="price">${u.cost} gold</span>`,
       () => onBuy(i));
-    card.disabled = !bought && gold < u.cost;
+    card.disabled = closed || (!bought && gold < u.cost);
     cards.append(card);
   });
-
   const reroll = button('tavern-btn', `Reroll ${rerollCost}g <span class="tavern-keycap">R</span>`, onReroll);
-  reroll.disabled = gold < rerollCost;
-  actions.append(reroll,
-    button('tavern-btn tavern-btn--primary', 'Next tavern <span class="tavern-keycap">Space</span>', onNext));
-  $('overlay').replaceChildren(panel);
-  $('overlay').hidden = false;
+  reroll.disabled = closed || gold < rerollCost;
+  actions.append(reroll, leave('Back', onLeave));
+}
+
+export function showDarts({ gold, darts, images, owned, equipped, onPick, onLeave }) {
+  const [cards, actions] = panel('blue', 'The Dart Wall', [`You have <b>${gold} gold</b>. Darts change your look, not your aim.`], 2);
+  darts.forEach((d, i) => {
+    const mine = owned.has(d.id);
+    const status = d.id === equipped ? 'In your hand' : mine ? 'Owned' : `${d.price} gold`;
+    const card = button(`tavern-card tavern-card--slim ${d.id === equipped ? 'is-equipped' : ''}`,
+      `<span><span class="tavern-keycap">${i + 1}</span> <b>${d.name}</b></span>
+       <img src="${images[d.id]}" alt=""><span>${d.text}</span><span class="price">${status}</span>`,
+      () => onPick(i));
+    card.disabled = !mine && gold < d.price;
+    cards.append(card);
+  });
+  actions.append(leave('Back', onLeave));
+}
+
+export function showBar({ drinks, onLeave }) {
+  const [cards, actions] = panel('parchment', 'The Bar', ['The barkeep is still deciding what these do. Nothing is on tap yet.'], 2);
+  drinks.forEach((d) => {
+    const card = button('tavern-card tavern-card--slim', `<b>${d.name}</b><span>${d.text}</span><span class="price">Coming soon</span>`, () => {});
+    card.disabled = true;
+    cards.append(card);
+  });
+  actions.append(leave('Back', onLeave));
 }

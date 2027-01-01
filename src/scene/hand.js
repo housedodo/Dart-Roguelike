@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mat, mesh } from './lowpoly.js';
-import { createDart } from './dart.js';
+import { createDart } from './darts.js';
 
 const SKIN = 0xe3a374;
 const SKIN_SHADE = 0xcf8d62;
@@ -60,11 +60,17 @@ export function createHand() {
   scene.add(key, rim);
 
   const rig = new THREE.Group();
-  const held = createDart();
-  held.scale.setScalar(1.08);
-  held.position.set(-0.008, 0.012, -0.062); // barrel sits between the fingertips
-  held.rotation.set(0.04, 0.05, 0);
-  rig.add(buildHand(), held);
+  let held;
+  function setDart(id) {
+    if (held) rig.remove(held);
+    held = createDart(id);
+    held.scale.setScalar(1.08);
+    held.position.set(-0.008, 0.012, -0.062); // barrel sits between the fingertips
+    held.rotation.set(0.04, 0.05, 0);
+    rig.add(held);
+  }
+  rig.add(buildHand());
+  setDart('house');
   scene.add(rig);
 
   let release = -1; // seconds since the throw, or -1
@@ -96,5 +102,5 @@ export function createHand() {
     rig.rotation.set(draw * 0.22 - push * 0.6, aimX * -0.06, 0);
   }
 
-  return { scene, camera, update, resize, flick: () => { release = 0; draw = 0; } };
+  return { scene, camera, update, resize, setDart, flick: () => { release = 0; draw = 0; } };
 }
