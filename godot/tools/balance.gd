@@ -12,7 +12,6 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Orders := preload("res://game/orders.gd")
 const Heat := preload("res://game/heat.gd")
 const Sim := preload("res://tools/sim.gd")
-const Prizes := preload("res://game/prizes.gd")
 
 const SKILL := {"casual": 22.0, "average": 14.0, "good": 9.0}  # spread in millimetres
 ## Each route, the upgrades built for it and the sim's style of aiming for it.
@@ -148,59 +147,19 @@ func _single() -> void:
 	print("  darts: " + ", ".join(darts))
 
 
-## Play the prize board, wanting what `prefer` rates highest.
-func _shop(strategy: String, state: Dictionary, sigma: float) -> void:
-	if strategy == "never shops":
-		return
-	var taste := {}
-	for u in Upgrades.UPGRADES:
-		var favoured: bool = strategy == "board first" and u.kind == "Board" \
-			or strategy == "combo first" and u.kind in ["Combo", "Score"]
-		taste[u.id] = (1.0 if favoured else 0.0) + 0.5 + sim.random() / 2.0
-	if strategy == "dart first":
-		var price: int = Upgrades.DARTS.harpoon.price
-		if state.dart != "harpoon" and state.gold >= price:
-			state.gold -= price
-			state.dart = "harpoon"
-	var visit := sim.visit_stall(state.prizes, state.owned, state.gold, state.dart, sigma,
-		func(id): return taste[id])
-	state.gold = visit.gold
-
-
-## A whole run: random game types, earn gold, shop between games, until one is lost.
-func _run(strategy: String, sigma: float) -> Dictionary:
-	var state := {"owned": {}, "gold": 0, "dart": "house", "prizes": Prizes.new_board({}, sim.random)}
-	var modes := Config.roll_modes(sim.random)
-	var house := Heat.roll_house_bonus(sim.random)
-	var reached := Config.STAGES.size()
-	for stage in Config.STAGES.size():
-		if stage:
-			_shop(strategy, state, sigma)
-		var r := sim.play_game(stage, {"mode": modes[stage], "owned": state.owned, "dart": state.dart,
-			"purse": state.gold, "house": house, "sigma": sigma})
-		state.gold += r.gold
-		if not r.won:
-			reached = stage
-			break
-	var effects := 0
-	for count in state.owned.values():
-		effects += count
-	return {"reached": reached, "owned": effects}
-
-
 func _whole_runs() -> void:
 	var full := maxi(1, roundi(runs / 5.0))
 	for skill in SKILL:
-		print("\n5. Whole runs, %s (%d each): share that won games 1..5, effects owned at the end" % [skill, full])
-		for strategy in ["never shops", "buys anything", "board first", "combo first", "dart first"]:
+		print("\n5. Whole runs, %s (%d each): share that won games 1..5, parts fitted at the end" % [skill, full])
+		for strategy in ["never shops", "buys anything", "no drinks", "informed"]:
 			sim.reseed(11)
 			var results := []
 			for i in full:
-				results.append(_run(strategy, SKILL[skill]))
+				results.append(sim.play_run(strategy, SKILL[skill]))
 			var row := ""
 			for stage in Config.STAGES.size():
 				row += "%5s" % _pct(results.filter(func(r): return r.reached > stage).size() / float(full))
-			print("  %-14s%s   %.1f effects" % [strategy, row, _of(results, "owned")])
+			print("  %-14s%s   %.1f parts" % [strategy, row, _mean(results, func(r): return r.owned.size())])
 
 
 func _routes() -> void:

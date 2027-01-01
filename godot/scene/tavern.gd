@@ -9,6 +9,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Surfaces := preload("res://scene/surfaces.gd")
 const Merge := preload("res://scene/merge.gd")
 const Fireplace := preload("res://scene/fireplace.gd")
+const Booth := preload("res://scene/booth.gd")
 
 ## Upper walls, the panelling below them, and the wall behind the board, as
 ## [texture, colour].
@@ -234,10 +235,16 @@ func _shell() -> void:
 
 	# Side and back walls: wooden wainscot below, old plaster above.
 	for side in [-1.0, 1.0]:
-		# The right wall has a window.
+		# The right wall has a window, and the hatch to the prize booth.
 		if side > 0.0:
-			_holed_wall(FRONT, BACK, SIDE_WINDOW, func(at: float, y: float, w: float, h: float):
-				_box(0.08, h, w, PLASTER, HALF + 0.04, y, at).material_override = _upper_wall)
+			var slab := func(at: float, y: float, w: float, h: float):
+				_box(0.08, h, w, PLASTER, HALF + 0.04, y, at).material_override = _upper_wall
+			var left := Booth.Z - Booth.HATCH / 2.0
+			var right := Booth.Z + Booth.HATCH / 2.0
+			slab.call((FRONT + left) / 2.0, TALL / 2.0, left - FRONT, TALL)
+			slab.call(Booth.Z, Booth.SILL / 2.0, Booth.HATCH, Booth.SILL)
+			slab.call(Booth.Z, (Booth.LINTEL + TALL) / 2.0, Booth.HATCH, TALL - Booth.LINTEL)
+			_holed_wall(right, BACK, SIDE_WINDOW, slab)
 		else:
 			_box(0.08, TALL, length, PLASTER, -HALF - 0.04, TALL / 2.0, middle).material_override = _upper_wall
 		_box(0.07, 0.07, length, MID, side * (HALF - 0.03), 1.12, middle)
@@ -370,7 +377,6 @@ func _upgrade_table() -> void:
 	_box(0.32, 0.2, 0.36, MID, 2.72, 0.98, z + 0.38)  # iron-bound chest
 	_box(0.34, 0.06, 0.38, DARK, 2.72, 1.11, z + 0.38)
 	_candle(2.75, 0.87, z - 0.42)
-	_sign("PRIZES", 2.9, 2.2, z, -PI / 2.0)
 	_light(2.3, 1.9, z, 0.6, 2.6)
 	_solid(2.65, z, 0.65, 1.35)
 

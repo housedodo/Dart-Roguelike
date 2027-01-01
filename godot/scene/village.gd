@@ -32,7 +32,7 @@ func _ready() -> void:
 	_lit.vertex_color_use_as_albedo = true
 	_lit.cull_mode = BaseMaterial3D.CULL_DISABLED
 	# The lamps must all be known before anything is baked.
-	for at in [Vector2(-3.4, 7.9), Vector2(0.2, 9.2), Vector2(4.9, 7.6), Vector2(4.6, 3.6)]:
+	for at in [Vector2(-3.4, 7.9), Vector2(0.2, 9.2), Vector2(4.9, 7.6), Vector2(4.6, 2.1)]:
 		_lamps.append([Vector3(at.x, 2.0, at.y), 3.6, 1.7])
 	# Light spilling from the houses and from the tavern's own windows.
 	for at in [Vector2(-6, 9.6), Vector2(-1.8, 9.6), Vector2(2.6, 9.6), Vector2(6.2, 1.5), Vector2(6.2, 5.6)]:
@@ -278,7 +278,7 @@ func _house(x: float, z: float, turn: float, spec: Array) -> void:
 
 
 func _furniture() -> void:
-	for at in [Vector2(-3.4, 7.9), Vector2(0.2, 9.2), Vector2(4.9, 7.6), Vector2(4.6, 3.6)]:  # lamp posts
+	for at in [Vector2(-3.4, 7.9), Vector2(0.2, 9.2), Vector2(4.9, 7.6), Vector2(4.6, 2.1)]:  # lamp posts
 		_cyl(0.05, 0.07, 0.16, 6, STONE, at.x, 0.08, at.y)
 		_cyl(0.025, 0.035, 1.9, 6, IRON, at.x, 1.0, at.y)
 		_glowing(_cylinder(0.1, 0.07, 0.2, 6), Color("ffc45a"), Vector3(at.x, 2.03, at.y))

@@ -15,6 +15,7 @@ const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
 const Charms := preload("res://scene/charms.gd")
 const Tin := preload("res://scene/tin.gd")
+const Booth := preload("res://scene/booth.gd")
 const PrizeBoard := preload("res://scene/prizeboard.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
@@ -34,7 +35,12 @@ const Details := preload("res://scene/details.gd")
 const BULL_HEIGHT := 1.73
 const THROW_DISTANCE := 2.37
 const FACE_Z := 0.009         # aim at the tiles, not the board body
-const PRIZE_AT := Vector3(2.9, BULL_HEIGHT, 3.7)  # on the right wall
+# The prize board hangs down a hallway behind the right wall. It is drawn large;
+# its hit sizes are still measured in its own millimetres.
+const PRIZE_AT := Vector3(5.28, BULL_HEIGHT, Booth.Z)
+const PRIZE_SCALE := 3.0
+const PRIZE_DISTANCE := 3.98
+const PRIZE_FOV := 30.0
 const FLIGHT_TIME := 0.42
 const ROAM_FOV := 64.0
 const CAT := Vector2(-2.08, 4.28)  # where it sleeps, as (x, z)
@@ -56,6 +62,7 @@ var prizes := []               # what hangs on the prize board
 var prize_darts := 0           # darts paid for and not yet thrown
 var spot := "darts"            # which board the line in use faces
 var prize_board: Node3D
+var booth: Node3D
 var charms: Node3D
 var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
@@ -207,7 +214,10 @@ func _build_room() -> void:
 	prize_board = PrizeBoard.new()
 	prize_board.position = PRIZE_AT
 	prize_board.rotation.y = -PI / 2.0  # its right is the player's right
+	prize_board.scale = Vector3.ONE * PRIZE_SCALE
 	add_child(prize_board)
+	booth = Booth.new()
+	add_child(booth)
 
 	charms = Charms.new()
 	add_child(charms)
@@ -464,7 +474,7 @@ func step_back() -> void:
 	view = "returning"
 	# Come back facing the board, just behind the line.
 	if spot == "prizes":
-		player.position = Vector3(PRIZE_AT.x - THROW_DISTANCE - 0.3, Player.EYE, PRIZE_AT.z)
+		player.position = Vector3(PRIZE_AT.x - PRIZE_DISTANCE - 0.3, Player.EYE, PRIZE_AT.z)
 		player.yaw = -PI / 2.0
 	else:
 		player.position = Vector3(0.0, Player.EYE, THROW_DISTANCE + 0.3)
@@ -473,14 +483,22 @@ func step_back() -> void:
 	refresh()
 
 
+## Where the eye is when throwing at the board in use.
+func _line_at() -> Vector3:
+	if spot == "prizes":
+		return PRIZE_AT + prize_board.global_basis.z.normalized() * PRIZE_DISTANCE
+	return board.to_global(Vector3(0.0, 0.0, THROW_DISTANCE))
+
+
 func _place_camera() -> void:
 	var t := smoothstep(0.0, 1.0, blend)
 	var target: Node3D = prize_board if spot == "prizes" else board
-	var line := target.to_global(Vector3(0.0, 0.0, THROW_DISTANCE))
+	var line := _line_at()
 	camera.position = player.position.lerp(line, t)
 	camera.rotation = Vector3(player.pitch * (1.0 - t), lerp_angle(player.yaw, target.rotation.y, t), 0.0)
 	# At the line, the same narrow view as the web version: about a metre of wall.
-	camera.fov = lerpf(ROAM_FOV, rad_to_deg(2.0 * atan(0.98 / 2.0 / THROW_DISTANCE)), t)
+	var close := PRIZE_FOV if spot == "prizes" else rad_to_deg(2.0 * atan(0.98 / 2.0 / THROW_DISTANCE))
+	camera.fov = lerpf(ROAM_FOV, close, t)
 	# A little brighter while walking, moodier at the line.
 	_environment.ambient_light_energy = lerpf(0.4, 0.25, blend)
 	# Finer lines at the line, so the board's tiles stay readable.
@@ -520,6 +538,8 @@ func _process(delta: float) -> void:
 	tavern.animate(_time)
 	details.animate(_time)
 	pub.animate(_time, player.position)
+	booth.set_open(spot == "prizes" and view in ["going", "line"])
+	booth.animate(delta)
 	village.visible = view != "line" or spot == "prizes"  # no windows in sight from the line
 	if village.visible:
 		village.animate(_time)
@@ -646,7 +666,8 @@ func launch(impact: Vector2) -> void:
 	var target: Node3D = prize_board if spot == "prizes" else board
 	var depth: float = prize_board.surface_z(prizes, impact.x, impact.y) if spot == "prizes" \
 		else board.surface_z(impact.x, impact.y)
-	var from := target.to_global(Vector3(0.09, -0.14, THROW_DISTANCE - 0.55))
+	# From the hand: a little right of and below the eye.
+	var from := _line_at() + target.global_basis.orthonormalized() * Vector3(0.09, -0.14, -0.55)
 	var to := target.to_global(Vector3(impact.x * 0.001, impact.y * 0.001, depth - 0.004))  # the point sinks in a little
 	add_child(dart)
 	dart.position = from
@@ -675,6 +696,7 @@ func _fly(delta: float) -> void:
 		Vector3(-0.28 - randf() * 0.12, (randf() - 0.5) * 0.25 - impact.x / 900.0, 0.0))
 	flight = {}
 	if prize:
+		dart.scale = Vector3.ONE * 2.0  # so it can be seen down the hallway
 		prize_stuck.append(dart)
 		land_prize(impact)
 	else:
@@ -859,7 +881,7 @@ func to_board(screen: Vector2) -> Vector2:
 	var target: Node3D = prize_board if spot == "prizes" else board
 	var origin := target.to_local(camera.project_ray_origin(screen))
 	var direction := target.global_basis.inverse() * camera.project_ray_normal(screen)
-	var face := 0.0 if spot == "prizes" else FACE_Z
+	var face := 0.022 if spot == "prizes" else FACE_Z
 	var point := origin + direction * ((face - origin.z) / direction.z)
 	return Vector2(point.x, point.y) * 1000.0
 
