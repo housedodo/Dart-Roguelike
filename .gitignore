@@ -1,2 +1,5 @@
 node_modules/
 dist/
+
+# Godot rebuilds this cache itself
+.godot/
