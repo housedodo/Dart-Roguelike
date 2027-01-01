@@ -5,13 +5,16 @@ Godot 4.8, GDScript. The web version in the parent folder is the reference.
 ```sh
 godot --path godot                                              # play
 godot --headless --path godot --script res://tests/run_tests.gd # rules tests
-godot --headless --path godot --script res://tools/balance.gd   # test rounds, about 15 minutes; "-- 50" for a quicker look
+godot --headless --path godot --script res://tools/balance.gd   # test rounds, about 10 minutes; "-- 50" quicker, "-- 5000 3" one section
 ```
 
 ## Ported
 
-- 501 rules, board geometry and hit detection, upgrades, dart powers, finish
-  hints, throw wobble and scatter (`game/`), with the rules tests (`tests/`).
+- 301, 501, 701 and cricket, board geometry and hit detection, all 29 upgrades,
+  dart powers, finish hints, throw wobble and scatter (`game/`), with the tests
+  (`tests/`).
+- Heat, streaks, the flashing spot, Shanghai, Big Fish and 180, gold orders, and
+  the sum shown on every dart.
 - The throwing line in 3D: the Carved Tiles board, the house dart and its
   flight (`scene/`).
 - A walkable pub with first-person movement, the step up to the line and the
@@ -24,7 +27,8 @@ godot --headless --path godot --script res://tools/balance.gd   # test rounds, a
 - The bar fittings, piano, booth, clock, dog, cat and small clutter
   (`scene/pub.gd`, `scene/clutter.gd`).
 - The windows and the village outside them (`scene/village.gd`).
-- The balance simulator (`tools/`).
+- The balance simulator (`tools/`). With the same seed it throws the same darts
+  as the web one.
 - Around the board: the picture lamp and its beam, two lanterns, the shelf,
   small barrels and drifting dust (`scene/details.gd`).
 - Painted pixel textures (`scene/surfaces.gd`), flickering fire, candles and
@@ -50,8 +54,9 @@ godot --headless --path godot --script res://tools/balance.gd   # test rounds, a
 
 - Only the board lamp, fire and chandelier cast shadows. The lanterns hang from
   the rail, not the ceiling, so no chain crosses the pub's name.
+- The finish hint is worked out on a background thread, so it can appear a moment
+  after the dart lands.
 - Text uses a system font; Silkscreen is not bundled.
-- The balance simulator runs 200 rounds by default, not 1500, because GDScript is
-  much slower at it. With 200 rounds its single-effect, dart and combo results
-  match the web tool's. Whole-run results with shopping differ somewhat, as the
-  two pick from the shop with different random draws.
+- The balance simulator runs 200 rounds by default, not 1000, because GDScript is
+  much slower at it. Whole-run results with shopping differ somewhat, as the two
+  pick from the shop with different random draws. It also tests each route.

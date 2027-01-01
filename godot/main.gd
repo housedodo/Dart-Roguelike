@@ -7,6 +7,9 @@ const Board := preload("res://game/board.gd")
 const Rules := preload("res://game/rules.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
+const Heat := preload("res://game/heat.gd")
+const Orders := preload("res://game/orders.gd")
+const Sum := preload("res://ui/sum.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
 const Dart := preload("res://scene/dart.gd")
@@ -32,6 +35,12 @@ const PROMPTS := {"cat": "Pet the cat", "line": "Step up to the line", "upgrades
 
 var thrower := Thrower.new()
 var stage_index := 0
+var modes := []                # the type of each of the five games
+var house := 0                 # tonight's flat bonus on every dart
+var orders := []               # this game's gold orders
+var hint := []                 # the finish on offer, as bed labels
+var _hint_wanted := 0
+var _hint_tasks := {}          # request number -> worker task
 var owned := {}
 var gold := 0
 var state := {}
@@ -66,6 +75,7 @@ var _after := Callable()
 
 func _ready() -> void:
 	add_child(sfx)
+	Checkout.warm_up()
 	_build_room()
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -182,6 +192,9 @@ func _build_room() -> void:
 
 func new_run() -> void:
 	stage_index = 0
+	modes = Config.roll_modes()
+	house = Heat.roll_house_bonus()
+	orders = Orders.roll_orders()
 	owned = {}
 	gold = 0
 	offers = Upgrades.roll_shop(owned)
@@ -195,7 +208,8 @@ func new_run() -> void:
 	prepare_stage()
 	_place_camera()
 	_show_screen("title", "Last Orders: 501", [
-		"Five games of 501. Fewer darts every time.",
+		"Tonight: %s. Every dart gets +%d." % [", ".join(modes.map(func(m): return Config.MODES[m].title)), house],
+		"Trebles, doubles and bulls build Heat, which multiplies your score. A miss puts it out.",
 		"Walk with W A S D, look with the mouse, press E to use things.",
 		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
 		"Upgrades and darts are on the right, the bar is on the left."], "Come in")
@@ -208,13 +222,49 @@ func prepare_stage() -> void:
 		flight.dart.queue_free()
 		flight = {}
 	clear_darts()
-	state = Rules.new_stage(stage_index, owned, equipped, gold)
+	# Buying something must not reroll the orders.
+	state = Rules.new_stage(stage_index, owned, {"dart": equipped, "purse": gold,
+		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders)})
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
+	hud.show_sum([])
 	hand.set_dart(equipped)
 	thrower.cancel()
 	thrower.mods = Rules.hand_mods(state)
+	_find_hint()
 	refresh()
+
+
+## The finish search can take most of a second, so it runs beside the game.
+func _find_hint() -> void:
+	hint = []
+	_hint_wanted += 1
+	if state.status != "playing":
+		return
+	var wanted := _hint_wanted
+	var snapshot := state.duplicate(true)
+	_hint_tasks[wanted] = WorkerThreadPool.add_task(func():
+		var found := Checkout.suggest(snapshot).map(func(b): return b.label)
+		_hint_found.call_deferred(wanted, found))
+
+
+func _hint_found(wanted: int, found: Array) -> void:
+	if _hint_tasks.has(wanted):
+		WorkerThreadPool.wait_for_task_completion(_hint_tasks[wanted])
+		_hint_tasks.erase(wanted)
+	if wanted == _hint_wanted:  # otherwise another dart has gone since
+		hint = found
+		hud.set_hint(_hint_text())
+
+
+func _hint_text() -> String:
+	return "Finish: " + " ".join(hint) if hint else "Hold to aim, release to throw"
+
+
+func _exit_tree() -> void:
+	for task in _hint_tasks.values():
+		WorkerThreadPool.wait_for_task_completion(task)
+	_hint_tasks.clear()
 
 
 func clear_darts() -> void:
@@ -225,22 +275,25 @@ func clear_darts() -> void:
 
 func refresh() -> void:
 	var stage: Dictionary = Config.STAGES[stage_index]
+	var cricket: bool = not state.cricket.is_empty()
 	var visit: Array = state.visit.map(func(d):
+		if cricket:
+			return "%s -%d" % [d.hit.label, d.points] if d.points else d.hit.label
 		return "%s +%d" % [d.hit.label, d.points] if d.points != d.hit.value else d.hit.label)
-	var finish: Array = Checkout.suggest(state).map(func(b): return b.label) if state.status == "playing" else []
+	var rule := "close 15-20 and bull" if cricket else "double out" if state.double_out else "straight out"
 	hud.render({
 		"stage": "%d/%d %s" % [stage_index + 1, Config.STAGES.size(), stage.name],
-		"score": state.score,
-		"darts": "%d darts - %s" % [state.darts_left, "double out" if state.double_out else "straight out"],
-		"gold": gold, "owned": owned, "visit": visit,
-		"hint": "Finish: " + " ".join(finish) if finish else "Hold to aim, release to throw",
+		"score": "%d marks" % state.score if cricket else str(state.score),
+		"darts": "%d darts - %s" % [state.darts_left, rule],
+		"gold": gold, "owned": owned, "visit": visit, "hint": _hint_text(),
+		"heat": state.heat, "streak": state.streak, "house": state.house, "orders": state.orders,
 	})
 	hud.set_view(view == "line")
 	hud.set_muted(sfx.muted)
-	var thrown: int = stage.darts + state.mods.extra_darts - state.darts_left
+	var thrown: int = state.budget - state.darts_left
 	var turn := maxi(1, ceili(thrown / 3.0) + (0 if state.visit.size() else 1))
-	chalkboard.draw("501 - %d/%d" % [stage_index + 1, Config.STAGES.size()], state.score, turn,
-		state.darts_left, state.double_out)
+	chalkboard.draw("%s - %d/%d" % [_mode_title().to_upper(), stage_index + 1, Config.STAGES.size()], state.score, turn,
+		state.darts_left, state.double_out, state.cricket)
 	match menu:
 		"upgrades":
 			hud.show_shop(gold, offers, owned, reroll_cost, started())
@@ -272,10 +325,13 @@ func toggle_mute() -> void:
 	hud.set_muted(sfx.toggle_mute())
 
 
+func _mode_title() -> String:
+	return Config.MODES[modes[stage_index]].title
+
+
 ## A game has started once a dart has been thrown.
 func started() -> bool:
-	var budget: int = Config.STAGES[stage_index].darts + state.mods.extra_darts
-	return state.darts_left < budget or not state.visit.is_empty()
+	return state.darts_left < state.budget or not state.visit.is_empty()
 
 
 ## The station within reach, or "".
@@ -351,7 +407,7 @@ func _move(delta: float) -> void:
 			view = "line"
 			refresh()
 			if not started():
-				hud.callout(Config.STAGES[stage_index].name, "mult")
+				hud.callout("%s: %s" % [Config.STAGES[stage_index].name, _mode_title()], "mult")
 	elif view == "returning":
 		blend = maxf(0.0, blend - delta / 0.5)
 		if blend == 0.0:
@@ -522,28 +578,45 @@ func land(impact: Vector2) -> void:
 	var result := Rules.throw_dart(state, hit)
 	gold += result.gold
 	sfx.play("thud")
+	hud.show_sum(Sum.parts_of(result))
+	board.set_flash(state.flash)
+	if state.flash:
+		hud.callout("The spot is lit: x4", "combo")
+	if result.event:
+		hud.callout("%s! Heat x%s" % [result.event, str(Heat.EVENTS[result.event]).trim_suffix(".0")], "mult")
+		sfx.play("ton")
+	if result.flashed:
+		hud.callout("Flash x4!", "mult")
+		sfx.play("ton")
+	for order in result.orders:
+		hud.callout("%s +%dg" % [order.name, order.gold], "mult")
+		sfx.play("buy")
+
 	if result.bust:
 		sfx.play("bust")
 		hud.callout("Bust!", "bust")
 		if result.mercy:
 			hud.callout("Barkeep’s mercy", "mult")
 	else:
-		var shout := str(result.points) if hit.value else "Miss"
-		if hit.ring == "treble":
-			shout = "Treble %d" % hit.number
-		elif hit.ring == "double":
-			shout = "Double %d" % hit.number
-		hud.callout(shout, "mult" if hit.mult > 1 else "")
-		# Name the effects that fired, so combos are visible.
-		if result.sources:
-			hud.callout("%s%s (+%d)" % ["Combo: " if result.sources.size() > 1 else "",
-				" + ".join(result.sources), result.points - hit.value], "combo")
+		if state.cricket:
+			var marks := "%d %s" % [result.points, "marks" if result.points > 1 else "mark"]
+			hud.callout(marks if result.points else "No mark", "mult" if result.points else "")
+		else:
+			var shout := str(result.points) if hit.value else "Miss"
+			if hit.ring == "treble":
+				shout = "Treble %d" % hit.number
+			elif hit.ring == "double":
+				shout = "Double %d" % hit.number
+			hud.callout(shout, "mult" if hit.mult > 1 else "")
 		if hit.ring in ["treble", "bull"]:
 			sfx.play("treble")
 		for award in result.awards:
-			hud.callout(award.name, "mult")
+			if award.name != result.event + "!":  # 180 has been shouted already
+				hud.callout(award.name, "mult")
 	if result.hat_trick:
 		hud.callout("Hat Trick! +1 dart", "mult")
+	if result.bounty:
+		hud.callout("Bounty! +3 darts", "mult")
 	if result.awards or result.hat_trick:
 		sfx.play("ton")
 	if result.gold:
@@ -558,6 +631,7 @@ func land(impact: Vector2) -> void:
 	elif result.visit_over:
 		_later(1.2, _next_visit)
 	thrower.mods = Rules.hand_mods(state)
+	_find_hint()
 	refresh()
 
 
@@ -569,7 +643,9 @@ func _later(seconds: float, what: Callable) -> void:
 func _next_visit() -> void:
 	clear_darts()
 	Rules.end_visit(state)
+	board.set_flash({})
 	thrower.mods = Rules.hand_mods(state)
+	_find_hint()
 	refresh()
 
 
@@ -579,17 +655,18 @@ func _stage_won(clear_gold: int) -> void:
 			["You cleared all five games.", "Gold left in your purse: %d." % gold], "New run")
 		return
 	stage_index += 1
+	orders = Orders.roll_orders()
 	offers = Upgrades.roll_shop(owned)
 	reroll_cost = 3
 	step_back()
 	prepare_stage()
-	var next: Dictionary = Config.STAGES[stage_index]
 	hud.callout("Game won +%d gold" % clear_gold, "mult")
-	hud.callout("Next: %d darts%s" % [next.darts, ", double out" if next.double_out else ""])
+	hud.callout("Next: %s, %d darts%s" % [_mode_title(), state.budget, ", double out" if state.double_out else ""])
 
 
 func _game_over() -> void:
-	_show_screen("over", "Last orders!", ["Out of darts with %d to go." % state.score,
+	var unit := "marks" if state.cricket else "points"
+	_show_screen("over", "Last orders!", ["Out of darts with %d %s to go." % [state.score, unit],
 		"You reached game %d of %d." % [stage_index + 1, Config.STAGES.size()]], "Try again")
 
 

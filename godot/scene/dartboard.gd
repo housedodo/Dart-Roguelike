@@ -18,6 +18,66 @@ const SIDES := 3          # straight edges per sector
 const BACKBOARD_Z := -0.044
 
 var _geometry := {}
+var _spot: Node3D
+var _glow := StandardMaterial3D.new()
+var _clock := 0.0
+
+
+func _init() -> void:
+	# Blue: nothing else on the board is, so it shows on every colour of bed.
+	_glow.albedo_color = Color("3fd8ff")
+	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	_glow.albedo_color.a = 0.65 + 0.35 * absf(sin(_clock * 6.0))
+
+
+## Light up one bed, or none.
+func set_flash(bed: Dictionary) -> void:
+	for child in _spot.get_children():
+		_spot.remove_child(child)
+		child.queue_free()
+	if bed.is_empty():
+		return
+	var g := _geometry
+	if bed.ring == "bull":
+		_glow_slice(0.0, g.bull, 0.0, TAU, BULL + 3.0)
+		return
+	if bed.ring == "outer_bull":
+		_glow_slice(g.bull, g.outer_bull, 0.0, TAU, BULL)
+		return
+	var start: float = PI / 2.0 - Board.SECTORS.find(bed.number) * STEP - STEP / 2.0
+	match bed.ring:
+		"treble":
+			_glow_slice(g.treble_in, g.treble_out, start, STEP, SPECIAL)
+		"double":
+			_glow_slice(g.double_in, g.double_out, start, STEP, SPECIAL)
+		_:
+			_glow_slice(g.outer_bull, g.treble_in, start, STEP, SINGLE)
+			_glow_slice(g.treble_out, g.double_in, start, STEP, SINGLE)
+
+
+## A flat piece of ring just in front of the tiles. Angles run anticlockwise
+## from 3 o'clock.
+func _glow_slice(inner: float, outer: float, start: float, arc: float, height: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := maxi(6, ceili(arc / TAU * 24.0))
+	var z := height + 1.0
+	for k in steps:
+		var a := Vector3(cos(start + arc * k / steps), sin(start + arc * k / steps), 0.0)
+		var b := Vector3(cos(start + arc * (k + 1) / steps), sin(start + arc * (k + 1) / steps), 0.0)
+		for point in [a * inner, a * outer, b * outer, a * inner, b * outer, b * inner]:
+			st.add_vertex((point + Vector3(0.0, 0.0, z)) * MM)
+	var instance := MeshInstance3D.new()
+	instance.mesh = st.commit()
+	instance.material_override = _glow
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_spot.add_child(instance)
 
 
 func set_geometry(g: Dictionary) -> void:
@@ -25,6 +85,8 @@ func set_geometry(g: Dictionary) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
+	_spot = Node3D.new()
+	add_child(_spot)
 	var s: float = g.double_out / 170.0
 	var cream := _material(Color("e4cf9c"))
 	var black := _material(Color("1d1714"))

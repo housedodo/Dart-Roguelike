@@ -1,11 +1,15 @@
-## Port of test/rules.test.js. Run from the godot/ folder:
-##   godot --headless --script res://tests/run_tests.gd
+## Port of test/rules.test.js, heat.test.js and sum.test.js. Run from the
+## project root:
+##   godot --headless --path godot --script res://tests/run_tests.gd
 extends SceneTree
 
+const Config := preload("res://game/config.gd")
 const Board := preload("res://game/board.gd")
 const Rules := preload("res://game/rules.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
+const Heat := preload("res://game/heat.gd")
+const Sum := preload("res://ui/sum.gd")
 
 var g := Board.geometry()
 var failures := 0
@@ -14,10 +18,16 @@ var finished := 0
 
 func _initialize() -> void:
 	var tests := [
+		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
 		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_finish_hints,
 		test_hat_trick_limit,
+		# Heat and friends.
+		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
+		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
+		# The sum shown on every dart.
+		test_sum_adds_up, test_sum_reads_plainly,
 	]
 	for test in tests:
 		test.call()
@@ -37,8 +47,40 @@ func bed(number: int, ring: String) -> Dictionary:
 	return Board.score_at(p.x, p.y, g)
 
 
+## A game without Heat and friends.
+func plain(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
+	return Rules.new_stage(index, owned, options.merged({"classic": true}))
+
+
+## No gold orders unless a test asks, and no spot unless a test sets one: the
+## spot is pinned to the bull so random flashes cannot change a result.
+func hot_stage(options: Dictionary = {}, owned: Dictionary = {}) -> Dictionary:
+	return Rules.new_stage(0, owned, options.merged({"orders": [], "rng": func(): return 0.999}))
+
+
 func play(state: Dictionary, beds: Array) -> Array:
 	return beds.map(func(b): return Rules.throw_dart(state, bed(b[0], b[1])))
+
+
+## As `play`, ending each turn as it fills.
+func play_turns(state: Dictionary, beds: Array) -> Array:
+	var results := []
+	for b in beds:
+		results.append(Rules.throw_dart(state, bed(b[0], b[1])))
+		if state.visit.size() == 3 and state.status == "playing":
+			Rules.end_visit(state)
+	return results
+
+
+func repeat(b: Array, times: int) -> Array:
+	var beds := []
+	for i in times:
+		beds.append(b)
+	return beds
+
+
+func labels(state: Dictionary) -> Array:
+	return Checkout.suggest(state).map(func(b): return b.label)
 
 
 func test_beds() -> void:
@@ -53,10 +95,8 @@ func test_beds() -> void:
 
 
 func test_nine_darter() -> void:
-	var s := Rules.new_stage(3)
-	var path := []
-	for i in 7:
-		path.append([20, "treble"])
+	var s := plain(3)
+	var path := repeat([20, "treble"], 7)
 	path.append_array([[19, "treble"], [12, "double"]])
 	var last := {}
 	for b in path:
@@ -64,12 +104,12 @@ func test_nine_darter() -> void:
 		if last.visit_over and s.status == "playing":
 			Rules.end_visit(s)
 	check(s.status == "won", "nine-darter wins")
-	check(last.clear_gold == 14 + (21 - 9), "clear gold")
+	check(last.clear_gold == 6 + (18 - 9) / 2, "clear gold")
 	finished += 1
 
 
 func test_bust() -> void:
-	var s := Rules.new_stage(0)
+	var s := plain(0)
 	s.score = 30
 	var before: int = s.darts_left
 	var r := Rules.throw_dart(s, bed(20, "treble"))
@@ -80,7 +120,7 @@ func test_bust() -> void:
 
 
 func test_mercy() -> void:
-	var s := Rules.new_stage(0, {"softLanding": 1})
+	var s := plain(0, {"softLanding": 1})
 	s.score = 30
 	var before: int = s.darts_left
 	check(Rules.throw_dart(s, bed(20, "treble")).mercy, "first bust is forgiven")
@@ -91,10 +131,10 @@ func test_mercy() -> void:
 
 
 func test_double_out() -> void:
-	var s := Rules.new_stage(3)
+	var s := plain(3)
 	s.score = 20
 	check(Rules.throw_dart(s, bed(20, "single")).bust, "single cannot finish")
-	var k := Rules.new_stage(3, {"masterKey": 1})
+	var k := plain(3, {"masterKey": 1})
 	k.score = 60
 	Rules.throw_dart(k, bed(20, "treble"))
 	check(k.status == "won", "Master Key finishes on a treble")
@@ -102,14 +142,14 @@ func test_double_out() -> void:
 
 
 func test_gold() -> void:
-	var r := Rules.throw_dart(Rules.new_stage(0, {"brassTreble": 3}), bed(20, "treble"))
+	var r := Rules.throw_dart(plain(0, {"brassTreble": 3}), bed(20, "treble"))
 	check(r.points == 72, "boosted points")
-	check(r.gold == 3, "gold follows the board")
+	check(r.gold == 2, "gold follows the board")
 	finished += 1
 
 
 func test_out_of_darts() -> void:
-	var s := Rules.new_stage(4)
+	var s := plain(4)
 	while s.status == "playing":
 		if Rules.throw_dart(s, Board.score_at(0, 999, g)).visit_over and s.status == "playing":
 			Rules.end_visit(s)
@@ -117,12 +157,8 @@ func test_out_of_darts() -> void:
 	finished += 1
 
 
-func labels(state: Dictionary) -> Array:
-	return Checkout.suggest(state).map(func(b): return b.label)
-
-
 func test_checkout() -> void:
-	var s := Rules.new_stage(3)
+	var s := plain(3)
 	s.score = 170
 	check(labels(s) == ["T20", "T20", "Bull"], "170 finish")
 	s.score = 40
@@ -145,30 +181,31 @@ func test_effect_count() -> void:
 	var ids := {}
 	for u in Upgrades.UPGRADES:
 		ids[u.id] = true
-	check(Upgrades.UPGRADES.size() == 20 and ids.size() == 20, "twenty distinct effects")
+	check(Upgrades.UPGRADES.size() == 29 and ids.size() == 29, "29 distinct effects")
+	check(Upgrades.UPGRADES.filter(func(u): return u.kind == "Route").size() == 9, "nine routes")
 	finished += 1
 
 
 func test_combo_cap() -> void:
-	var s := Rules.new_stage(0, {"lastOrders": 2, "onARoll": 2, "hotHand": 2})
-	var r := play(s, [[20, "treble"], [20, "treble"], [20, "treble"]])
+	var s := plain(0, {"lastOrders": 2, "onARoll": 2, "hotHand": 2})
+	var r := play(s, repeat([20, "treble"], 3))
 	check(r[0].points == 60 and r[1].points == 90 and r[2].points == 90, "combos cap at x1.5")
 	check(r[2].sources == ["Last Orders", "On a Roll", "Hot Hand"], "sources named")
 	finished += 1
 
 
 func test_royal_seal() -> void:
-	var s := Rules.new_stage(0, {"lastOrders": 2, "onARoll": 2}, "captain")
-	check(play(s, [[20, "treble"], [20, "treble"], [20, "treble"]])[2].points == 105, "raised limit")
+	var s := plain(0, {"lastOrders": 2, "onARoll": 2}, {"dart": "captain"})
+	check(play(s, repeat([20, "treble"], 3))[2].points == 105, "raised limit")
 	finished += 1
 
 
 func test_neighbours() -> void:
-	var plain := Rules.new_stage(0, {"neighbourly": 1})
-	check(play(plain, [[20, "single"], [1, "single"]])[1].points == 1, "neighbour bonus")
-	var two := Rules.new_stage(0, {"neighbourly": 2})
+	var one := plain(0, {"neighbourly": 1})
+	check(play(one, [[20, "single"], [1, "single"]])[1].points == 1, "neighbour bonus")
+	var two := plain(0, {"neighbourly": 2})
 	check(play(two, [[1, "single"], [20, "single"]])[1].points == 26, "stacked neighbour bonus")
-	var k := Rules.new_stage(0, {"onARoll": 1, "hatTrick": 1}, "kraken")
+	var k := plain(0, {"onARoll": 1, "hatTrick": 1}, {"dart": "kraken"})
 	var before: int = k.darts_left
 	var r := play(k, [[20, "single"], [1, "single"], [20, "single"]])
 	check(r[1].points == 6, "tentacles points")
@@ -177,28 +214,28 @@ func test_neighbours() -> void:
 
 
 func test_heavy_purse() -> void:
-	var s := Rules.new_stage(0, {"heavyPurse": 1}, "house", 400)
+	var s := plain(0, {"heavyPurse": 1}, {"purse": 400})
 	check(play(s, [[20, "single"]])[0].points == 24, "purse capped")
 	finished += 1
 
 
 func test_dart_powers() -> void:
-	check(play(Rules.new_stage(0, {}, "corsair"), [[20, "double"]])[0].gold == 4, "plunder")
+	check(play(plain(0, {}, {"dart": "corsair"}), [[20, "double"]])[0].gold == 3, "plunder")
 	var h := Board.geometry(Upgrades.mods_for({}, "harpoon"))
 	check(Board.score_at(0, h.double_in - 2, h).ring == "double", "reel in, inside")
 	check(Board.score_at(0, h.double_out + 2, h).ring == "double", "reel in, outside")
 	check(Board.score_at(0, h.double_out + 4, h).ring == "miss", "reel in, too far")
-	var b := Rules.new_stage(0, {}, "bottle")
+	var b := plain(0, {}, {"dart": "bottle"})
 	check(play(b, [[20, "treble"]])[0].points == 69, "glass cannon")
 	check(Rules.hand_mods(b).scatter > 1.0, "glass cannon spreads")
-	var t := Rules.new_stage(0, {}, "gull")
+	var t := plain(0, {}, {"dart": "gull"})
 	play(t, [[20, "single"], [20, "single"]])
 	check(absf(Rules.hand_mods(t).sway - 0.7) < 1e-9, "tailwind")
 	finished += 1
 
 
 func test_finish_hints() -> void:
-	var s := Rules.new_stage(3, {"hotHand": 1})
+	var s := plain(3, {"hotHand": 1})
 	s.score = 100
 	var last := {}
 	for b in Checkout.suggest(s):
@@ -208,11 +245,174 @@ func test_finish_hints() -> void:
 
 
 func test_hat_trick_limit() -> void:
-	var s := Rules.new_stage(0, {"hatTrick": 1})
+	var s := plain(0, {"hatTrick": 1})
 	var paid := 0
 	for turn in 5:
-		if play(s, [[5, "single"], [5, "single"], [5, "single"]])[2].hat_trick:
+		if play(s, repeat([5, "single"], 3))[2].hat_trick:
 			paid += 1
 		Rules.end_visit(s)
 	check(paid == 3, "pays three times")
+	finished += 1
+
+
+func test_heat_builds() -> void:
+	var s := hot_stage({"mode": "701"})
+	var r := play_turns(s, [[20, "treble"], [19, "treble"]])
+	check(r[0].points == 60, "first treble")
+	check(r[1].points == int(57 * 1.2), "Heat multiplies the next dart")
+	check(s.heat == 1.4, "Heat after two trebles")
+	finished += 1
+
+
+func test_heat_cools() -> void:
+	var s := hot_stage({"mode": "701"})
+	play_turns(s, [[20, "treble"]])
+	Rules.throw_dart(s, Board.score_at(0, 400, g))
+	check(s.heat == 1.0, "a miss puts the Heat out")
+	s.heat = 3.0
+	s.visit = [{"hit": bed(5, "single")}]
+	Rules.end_visit(s)
+	check(s.heat == 2.0, "a cold turn halves it")
+	finished += 1
+
+
+func test_streak() -> void:
+	var s := hot_stage({"mode": "701"})
+	var r := play_turns(s, repeat([5, "single"], 7))
+	check(r.map(func(x): return x.points) == [5, 5, 5, 10, 10, 10, 15], "streak grows every three")
+	check(play_turns(s, [[9, "single"]])[0].points == 9, "another number breaks it")
+	check(play_turns(s, [[5, "single"]])[0].points == 5, "and it starts again")
+	finished += 1
+
+
+func test_house_bonus() -> void:
+	check(play_turns(hot_stage({"house": 3}), [[5, "single"]])[0].points == 8, "house bonus")
+	finished += 1
+
+
+func test_spot() -> void:
+	var s := hot_stage({"mode": "701", "rng": func(): return 0.0})
+	play_turns(s, [[5, "single"], [9, "single"]])
+	var first: Dictionary = s.flash
+	check(not first.is_empty(), "the spot lights on the third dart")
+	var r := Rules.throw_dart(s, bed(first.number, first.ring))
+	check(r.flashed and r.points == r.hit.value * 4, "flash pays x4")
+	check(not Heat.on_spot(first, Heat.roll_spot(func(): return 0.0, first)), "the spot moves")
+	finished += 1
+
+
+func test_events() -> void:
+	var c: Dictionary = play_turns(hot_stage({"mode": "701"}), repeat([20, "treble"], 3))[2]
+	check(c.event == "180" and c.points == int(60 * 1.4 * 1.5), "180")
+	check(play_turns(hot_stage(), [[6, "single"], [6, "double"], [6, "treble"]])[2].event == "Shanghai", "Shanghai")
+	check(play_turns(hot_stage(), [[20, "treble"], [25, "bull"], [20, "treble"]])[2].event == "Big Fish", "Big Fish")
+	finished += 1
+
+
+func test_never_bust_on_a_boost() -> void:
+	var s := hot_stage({"house": 5})
+	s.score = 40
+	s.heat = 3.0
+	s.double_out = true
+	check(labels(s) == ["D20"], "hint ignores a boost that would bust")
+	var r := Rules.throw_dart(s, bed(20, "double"))
+	check(r.chalked and s.status == "won", "counted plain")
+	finished += 1
+
+
+func test_cricket() -> void:
+	var s := hot_stage({"mode": "cricket"})
+	check(s.score == 21, "21 marks")
+	check(play_turns(s, [[20, "treble"]])[0].points == 3, "treble closes")
+	check(play_turns(s, [[20, "treble"]])[0].points == 0, "closed number")
+	s.heat = 2.0
+	check(play_turns(s, [[19, "single"]])[0].points == 2, "Heat adds a mark")
+	check(play_turns(s, [[1, "treble"]])[0].points == 0, "not a cricket number")
+	check(s.score == 16, "marks left")
+	finished += 1
+
+
+func test_gold_order() -> void:
+	var s := Rules.new_stage(0, {}, {"mode": "701", "rng": func(): return 0.0})
+	var r := play_turns(s, [[1, "single"], [2, "single"], [3, "single"]])
+	check(r[2].orders.size() == 1 and r[2].orders[0].id == "count", "order filled")
+	check(r[2].gold == 16, "order gold")
+	check(play_turns(s, [[1, "single"], [2, "single"], [3, "single"]])[2].orders.is_empty(), "pays once")
+	finished += 1
+
+
+func test_modes() -> void:
+	for i in 300:
+		var modes := Config.roll_modes()
+		var ok: bool = modes.size() == 5 and modes[0] in ["301", "501"]
+		for j in modes.size():
+			ok = ok and Config.MODES.has(modes[j]) and not (j > 0 and modes[j] == "cricket" and modes[j - 1] == "cricket")
+		check(ok, "a run opens short and never has cricket twice running: %s" % [modes])
+	finished += 1
+
+
+func test_routes() -> void:
+	var s := hot_stage({"mode": "701"}, {"shortcut": 1, "bounty": 1})
+	var darts: int = s.darts_left
+	var r: Dictionary = play_turns(s, [[6, "single"], [6, "double"], [6, "single"]])[2]
+	check(r.event == "Shanghai" and s.darts_left == darts, "shortcut and bounty")
+	var net := hot_stage({}, {"wideNet": 1})
+	check(play_turns(net, [[19, "single"], [20, "single"], [25, "outer_bull"]])[2].event == "Big Fish", "wide net")
+	check(play_turns(hot_stage({}, {"scenic": 1}), [[18, "treble"]])[0].points == 66, "scenic")
+	var silk := hot_stage({"mode": "701"}, {"silk": 1})
+	check(play_turns(silk, [[6, "single"], [6, "double"]])[1].points == 12 + 15, "silk road")
+	var rat := hot_stage({}, {"cellar": 1})
+	play_turns(rat, [[3, "single"]])
+	check(rat.heat == 1.2, "cellar rat warms")
+	play_turns(rat, [[5, "single"]])
+	check(rat.heat == 1.2, "1 and 5 are too easy to hit by accident")
+	check(play_turns(hot_stage({}, {"underdog": 1}), repeat([7, "single"], 4))[3].points == 37, "underdog")
+	var dog := play_turns(hot_stage({"mode": "701"}, {"underdog": 1}),
+		[7, 7, 7, 19, 7, 19, 19, 7].map(func(n): return [n, "single"]))
+	check(dog[4].points == 37 and dog[7].points == 7, "one stray forgiven, two are not")
+	finished += 1
+
+
+func test_sum_adds_up() -> void:
+	var seeds := [5]
+	var rng := func() -> float:
+		seeds[0] = (seeds[0] * 48271) % 2147483647
+		return seeds[0] / 2147483647.0
+	var checked := 0
+	var wrong := 0
+	for game in 600:
+		var owned := {}
+		for u in Upgrades.UPGRADES:
+			if rng.call() < 0.3:
+				owned[u.id] = 1
+		var dart: String = ["house", "kraken", "bottle", "captain"][game % 4]
+		var s := Rules.new_stage(game % 5, owned, {"mode": "701", "dart": dart, "house": 1 + game % 5, "rng": rng})
+		var board := Board.geometry(s.mods)
+		while s.status == "playing":
+			# Cluster the throws high on the board so streaks and events happen.
+			var x: float = (rng.call() - 0.5) * 120.0
+			var y: float = rng.call() * 190.0 - 20.0
+			var r := Rules.throw_dart(s, Board.score_at(x, y, board))
+			if not r.bust and not r.chalked and r.hit.value > 0:
+				var p: Dictionary = r.parts
+				var flat := 0
+				for f in p.flats:
+					flat += f[1]
+				var worked := floori(roundf((r.hit.value + flat) * p.bonus * p.heat * p.flash * 100.0) / 100.0)
+				if worked != r.points or Sum.parts_of(r).back().text != "= %d" % r.points:
+					wrong += 1
+				checked += 1
+			if r.visit_over and s.status == "playing":
+				Rules.end_visit(s)
+	check(wrong == 0, "%d sums did not work out to the points" % wrong)
+	check(checked > 5000, "only %d darts checked" % checked)
+	finished += 1
+
+
+func test_sum_reads_plainly() -> void:
+	var miss := {"hit": {"value": 0, "label": "Miss"}, "points": 0, "bust": false}
+	check(Sum.parts_of(miss).map(func(p): return p.text) == ["Miss"], "miss")
+	var s := hot_stage({"mode": "cricket"})
+	var r := Rules.throw_dart(s, Board.score_at(0, 103, Board.geometry()))
+	check(Sum.parts_of(r).map(func(p): return p.text) == ["T20", "= 3 marks"], "cricket marks")
 	finished += 1

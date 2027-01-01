@@ -46,6 +46,13 @@ var _visit: HBoxContainer
 var _finish: Label
 var _finish_box: PanelContainer
 var _mute: Button
+var _heat_box: PanelContainer
+var _heat: Label
+var _heat_bar: ColorRect
+var _streak: Label
+var _house: Label
+var _orders: VBoxContainer
+var _sum: HBoxContainer
 var _prompt: PanelContainer
 var _prompt_text: Label
 var _callouts: VBoxContainer
@@ -119,6 +126,43 @@ func _ready() -> void:
 	_finish_box.position = Vector2(10, 634)
 	add_child(_finish_box)
 
+	_heat_box = _boxed(BRASS_DEEP, BRASS)
+	_heat_box.custom_minimum_size.x = 190
+	var warmth := VBoxContainer.new()
+	warmth.mouse_filter = MOUSE_FILTER_IGNORE
+	_heat_box.add_child(warmth)
+	_heat = _text("", 15, TEXT)
+	var track := ColorRect.new()
+	track.color = VOID
+	track.custom_minimum_size.y = 8
+	track.mouse_filter = MOUSE_FILTER_IGNORE
+	_heat_bar = ColorRect.new()
+	_heat_bar.mouse_filter = MOUSE_FILTER_IGNORE
+	_heat_bar.size.y = 8
+	track.add_child(_heat_bar)
+	_streak = _text("", 12, WIN)
+	_house = _text("", 12, MUTED)
+	for node in [_heat, track, _streak, _house]:
+		warmth.add_child(node)
+	add_child(_heat_box)
+
+	# Grows upwards from the bottom right corner.
+	_orders = VBoxContainer.new()
+	_orders.mouse_filter = MOUSE_FILTER_IGNORE
+	_orders.alignment = BoxContainer.ALIGNMENT_END
+	_orders.add_theme_constant_override("separation", 8)
+	_orders.position = Vector2(1040, 420)
+	_orders.size = Vector2(230, 290)
+	add_child(_orders)
+
+	_sum = HBoxContainer.new()
+	_sum.mouse_filter = MOUSE_FILTER_IGNORE
+	_sum.alignment = BoxContainer.ALIGNMENT_CENTER
+	_sum.add_theme_constant_override("separation", 6)
+	_sum.position = Vector2(0, 590)
+	_sum.size.x = 1280
+	add_child(_sum)
+
 	_prompt = _boxed(BRASS_DEEP, GOLD)
 	_prompt_text = _text("", 18, GOLD)
 	_prompt_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -143,13 +187,17 @@ func _ready() -> void:
 
 # ---------- The running game ----------
 
-## `data`: stage, score, darts, gold, owned, visit (array of strings), hint.
+## `data`: stage, score, darts, gold, owned, visit (array of strings), hint,
+## heat, streak, house and orders.
 func render(data: Dictionary) -> void:
 	_stage.text = data.stage
-	_score.text = str(data.score)
+	_score.text = data.score
+	_score.add_theme_font_size_override("font_size", 30 if data.score.ends_with("marks") else 44)
 	_darts.text = data.darts
 	_gold.text = "%d gold" % data.gold
 	_finish.text = data.hint
+	_show_heat(data.heat, data.streak, data.house)
+	_show_orders(data.orders)
 
 	for child in _perks.get_children():
 		_perks.remove_child(child)
@@ -171,10 +219,83 @@ func render(data: Dictionary) -> void:
 		_visit.add_child(chip)
 
 
+func set_hint(text: String) -> void:
+	_finish.text = text
+
+
+func _show_heat(heat: float, streak: Dictionary, house: int) -> void:
+	var colour := DANGER if heat >= 3.0 else TEXT
+	_heat.text = "Heat x%.1f" % heat
+	_heat.add_theme_color_override("font_color", colour)
+	_heat_bar.size.x = 166.0 * (heat - 1.0) / 4.0
+	_heat_bar.color = DANGER if heat >= 3.0 else GOLD
+	var count: int = streak.count
+	var run := ""
+	if count > 1:
+		run = "%s x%d" % ["Bull" if streak.number == 25 else str(streak.number), count]
+		if count >= 3:
+			run += " (+%d)" % (count / 3 * 5)
+	_streak.text = run
+	_house.text = "+%d a dart" % house
+
+
+func _show_orders(orders: Array) -> void:
+	for child in _orders.get_children():
+		_orders.remove_child(child)
+		child.queue_free()
+	for order in orders:
+		var box := _boxed(BRASS_DEEP, BRASS)
+		var rows := VBoxContainer.new()
+		rows.mouse_filter = MOUSE_FILTER_IGNORE
+		rows.add_theme_constant_override("separation", 0)
+		box.add_child(rows)
+		rows.add_child(_text("%s  %s" % [order.name, "paid" if order.done else "%dg" % order.gold], 13, GOLD))
+		var goal: String = order.text
+		if order.goal > 1 and not order.done:
+			goal += " (%d/%d)" % [order.progress, order.goal]
+		var line := _text(goal, 12, MUTED)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size.x = 206
+		rows.add_child(line)
+		box.modulate.a = 0.45 if order.done else 1.0
+		_orders.add_child(box)
+
+
+## The sum for the last dart, revealed one piece at a time.
+func show_sum(pieces: Array) -> void:
+	for child in _sum.get_children():
+		_sum.remove_child(child)
+		child.queue_free()
+	var colours := {"flat": WIN, "bonus": GOLD, "mult": Color("ff9a6c"), "total": GOLD, "bad": DANGER}
+	for i in pieces.size():
+		var piece: Dictionary = pieces[i]
+		var total: bool = piece.kind == "total"
+		var box := _boxed(BRASS_DEEP, BRASS_BRIGHT if total else BRASS)
+		box.size_flags_vertical = SIZE_SHRINK_BEGIN
+		var rows := VBoxContainer.new()
+		rows.mouse_filter = MOUSE_FILTER_IGNORE
+		rows.add_theme_constant_override("separation", 0)
+		box.add_child(rows)
+		var number := _text(piece.text, 26 if total else 19, colours.get(piece.kind, TEXT))
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rows.add_child(number)
+		if piece.label:
+			var label := _text(piece.label, 10, MUTED)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rows.add_child(label)
+		box.modulate.a = 0.0
+		_sum.add_child(box)
+		var tween := box.create_tween()
+		tween.tween_interval(i * 0.11)
+		tween.tween_property(box, "modulate:a", 1.0, 0.1)
+
+
 ## At the line the chalkboard takes over from the score box.
 func set_view(at_line: bool) -> void:
 	_scorebox.visible = not at_line
 	_visit.visible = at_line
+	_sum.visible = at_line
+	_heat_box.position = Vector2(10, 10 if at_line else 126)
 	_finish_box.visible = at_line
 
 
@@ -224,7 +345,7 @@ func show_shop(gold: int, offers: Array, owned: Dictionary, reroll_cost: int, cl
 	for i in offers.size():
 		var u: Dictionary = offers[i]
 		var sold := u.is_empty()
-		var card := _card(Vector2(210, 240), func(): buy_pressed.emit(i))
+		var card := _card(Vector2(210, 270), func(): buy_pressed.emit(i))
 		var body: VBoxContainer = card.get_child(0)
 		if sold:
 			_card_line(body, "Sold", 22, WOOD_DARK)

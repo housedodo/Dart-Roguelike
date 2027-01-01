@@ -14,7 +14,8 @@ const GLYPHS := {
 	"0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111",
 	"4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001",
 	"8": "111101111101111", "9": "111101111001111", "-": "000000111000000", "/": "001001010100100",
-	"B": "110101110101110", "D": "110101101101110", "E": "111100110100111", "F": "111100110100100",
+	"B": "110101110101110", "C": "111100100100111", "I": "111010010010111", "K": "101101110101101",
+	"D": "110101101101110", "E": "111100110100111", "F": "111100110100100",
 	"L": "100100100100111", "N": "110101101101101", "O": "111101101101111", "R": "110101110101101",
 	"T": "111010010010010", "U": "101101101101111", " ": "000000000000000",
 }
@@ -56,22 +57,29 @@ func _add(mesh: Mesh, material: Material, at: Vector3) -> void:
 	add_child(instance)
 
 
-func draw(title: String, score: int, turn: int, darts: int, double_out: bool) -> void:
+## `cricket` holds the marks still needed by number, or is empty.
+func draw(title: String, score: int, turn: int, darts: int, double_out: bool, cricket: Dictionary = {}) -> void:
 	_image.fill(Color("1b211f"))
 	var dust := RandomNumberGenerator.new()
 	dust.seed = 501
 	for i in 500:
 		var at := Rect2i(dust.randi_range(0, W - 2), dust.randi_range(0, H - 1), 2, 1)
 		_image.fill_rect(at, Color("1b211f").lerp(FADED, dust.randf_range(0.03, 0.1)))
-	_write(title, 3, 2, FADED)
-	_write(str(score), 16, 4, CHALK)
-	_image.fill_rect(Rect2i(6, 38, W - 12, 1), FADED)
+	# A long title drops to the small letters to stay on the slate.
+	_write(title, 3, 2 if (title.length() * 4 - 1) * 2 <= W else 1, FADED)
+	if cricket:
+		_draw_marks(cricket)
+	else:
+		_write(str(score), 16, 4, CHALK)
+	# Cricket's numbers need more of the slate, so the tallies move down.
+	var rule := 46 if cricket else 38
+	_image.fill_rect(Rect2i(6, rule, W - 12, 1), FADED)
 
 	# Tallies: groups of five, the fifth stroke crossing the other four.
-	for i in darts:
+	for i in mini(darts, 45):  # room for nine bundles
 		var group := i / 5
 		var x := 6 + (group % 3) * 25
-		var y := 43 + (group / 3) * 16
+		var y := rule + 4 + (group / 3) * (14 if cricket else 16)
 		if i % 5 < 4:
 			_image.fill_rect(Rect2i(x + (i % 5) * 5, y, 2, 12), CHALK)
 		else:
@@ -83,9 +91,32 @@ func draw(title: String, score: int, turn: int, darts: int, double_out: bool) ->
 	_texture.update(_image)
 
 
+## Two rows of big numbers, each with the marks still needed under it. A closed
+## number is greyed and struck through.
+func _draw_marks(cricket: Dictionary) -> void:
+	var numbers := [20, 19, 18, 17, 16, 15, 25]
+	for i in numbers.size():
+		var n: int = numbers[i]
+		var x := 3 + (i % 4) * 20
+		var y := 12 + (i / 4) * 17
+		var left: int = cricket[n]
+		var colour := CHALK if left else Color8(118, 115, 106)
+		if n == 25:
+			_letters("B", x + 4, y, 2, colour)
+		else:
+			_letters(str(n), x, y, 2, colour)
+		for m in left:
+			_image.fill_rect(Rect2i(x + m * 5, y + 11, 3, 4), colour)
+		if not left:
+			_image.fill_rect(Rect2i(x - 1, y + 4, 16, 2), CHALK)
+
+
 ## One centred line, each glyph pixel drawn `scale` image pixels wide.
 func _write(text: String, y: int, scale: int, colour: Color) -> void:
-	var x := (W - (text.length() * 4 - 1) * scale) / 2
+	_letters(text, (W - (text.length() * 4 - 1) * scale) / 2, y, scale, colour)
+
+
+func _letters(text: String, x: int, y: int, scale: int, colour: Color) -> void:
 	for letter in text:
 		var glyph: String = GLYPHS[letter]
 		for cell in 15:

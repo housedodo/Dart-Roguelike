@@ -1,13 +1,14 @@
 ## Shared simulated player: throws with a normal spread of `sigma` millimetres,
-## aims at T20 and follows the finish hint. Mirrors tools/sim.mjs.
+## goes for the finish or the flashing spot, and otherwise the obvious bed.
+## Mirrors tools/sim.mjs, and with the same seed throws the same darts.
 extends RefCounted
 
 const Board := preload("res://game/board.gd")
 const Rules := preload("res://game/rules.gd")
 const Checkout := preload("res://game/checkout.gd")
+const Heat := preload("res://game/heat.gd")
 
 var _seed := 1
-var _cache := {}
 
 
 func reseed(n: int) -> void:
@@ -24,34 +25,110 @@ func _gauss() -> float:
 	return radius * cos(TAU * random())
 
 
-## Call when upgrades or dart change.
-func clear_cache() -> void:
-	_cache.clear()
+static func _bed(number: int, ring: String) -> Dictionary:
+	return {"number": number, "ring": ring}
 
 
-func _aim(s: Dictionary) -> Dictionary:
-	var key := [s.double_out, s.score, s.visit.size(), mini(s.darts_left, 3), s.last_number,
-		mini(s.hot, 3), mini(20, floori(s.visit_purse / 4.0))]
-	if not _cache.has(key):
-		_cache[key] = Checkout.suggest(s)
-	var hint: Array = _cache[key]
-	if hint:
-		return hint[0]
+## Where a player who wants the gold would throw for the first open order.
+func _order_bed(s: Dictionary) -> Dictionary:
+	var open: Array = s.orders.filter(func(x): return not x.done)
+	if open.is_empty():
+		return {}
+	var o: Dictionary = open[0]
+	var thrown: Array = s.visit.map(func(d): return d.hit.number)
+	var missing := func(numbers: Array, otherwise: int) -> int:
+		for n in numbers:
+			if n not in thrown:
+				return n
+		return otherwise
+	match o.id:
+		"count": return _bed(o.progress + 1, "single")
+		"breakfast": return _bed(missing.call([20, 5, 1], 20), "single")
+		"sevens": return _bed(7, "single")
+		"change": return _bed(missing.call([1, 2, 3, 4, 5, 6], 1), "single")
+		"tiny": return _bed(3, "double")
+		"fours": return _bed(4, "single")
+	return _bed(10 if o.progress else 5, "single")
+
+
+## A player committed to a route. Returns {} to fall back to the usual aim.
+func _route_bed(s: Dictionary, route: String) -> Dictionary:
+	var turn: Array = s.visit.map(func(d): return d.hit)
+	if route == "shanghai" and s.score > 120:
+		var number: int = turn[0].number if turn and turn[0].value > 0 else 18
+		if number < 1 or number > 20:
+			return {}
+		var hit := func(mult: int) -> bool:
+			return turn.any(func(h): return h.number == number and h.mult == mult)
+		return _bed(number, "treble" if not hit.call(3) else "single" if not hit.call(1) else "double")
+	if route == "fish" and s.score > 170 and turn.size() == 2 \
+			and turn.all(func(h): return h.number == 20 or h.number == 19):
+		return _bed(25, "bull")
+	if route == "scenic" and s.score > 66:
+		return _bed(18, "treble")
+	if route == "bull" and s.score > 100:
+		return _bed(25, "bull")
+	if route == "cellar" and s.score > 100 and s.heat < 3.0 and turn.is_empty():
+		return _bed(7, "single")
+	if route == "underdog" and s.score > 100:
+		return _bed(7, "single")
+	return {}
+
+
+func _aim(s: Dictionary, chase: bool, route: String) -> Dictionary:
+	if s.cricket:
+		for number in [20, 19, 18, 17, 16, 15, 25]:
+			if s.cricket[number]:
+				return _bed(number, "bull" if number == 25 else "treble")
+	var finish := Checkout.suggest(s, 2)  # two darts ahead keeps it quick
+	if finish:
+		return finish[0]
+	# Chase the spot when it pays more than a good treble would.
+	if s.flash:
+		var lit: Dictionary = s.flash.duplicate()
+		lit.value = lit.number * lit.mult
+		lit.label = ""
+		var got := Rules.score_hit(s, lit, {"explain": false})
+		if got.flashed and not got.chalked and got.points >= 50 and s.score - got.points > 1:
+			return s.flash
+	# A gold-hunter spends the first third of a game on the orders.
+	if chase and s.darts_left > s.budget * 2.0 / 3.0:
+		var wanted := _order_bed(s)
+		if wanted:
+			return wanted
+	var special := _route_bed(s, route) if route else {}
+	if special:
+		return special
 	if s.score > 62:
-		return {"number": 20, "ring": "treble"}
-	return {"number": clampi(s.score - 32, 1, 20), "ring": "single"}
+		return _bed(20, "treble")
+	return _bed(clampi(s.score - 32, 1, 20), "single")
 
 
-func play_game(index: int, owned: Dictionary, dart: String, purse: int, sigma: float) -> Dictionary:
-	var s := Rules.new_stage(index, owned, dart, purse)
+## Options: mode, owned, dart, purse, sigma, house, classic, chase, route.
+func play_game(index: int, options: Dictionary) -> Dictionary:
+	var house: int = options.house if options.has("house") else Heat.roll_house_bonus(random)
+	var s := Rules.new_stage(index, options.get("owned", {}), {
+		"mode": options.get("mode", "501"), "dart": options.get("dart", "house"),
+		"purse": options.get("purse", 0), "house": house,
+		"classic": options.get("classic", false), "rng": random,
+	})
+	var sigma: float = options.sigma
+	var chase: bool = options.get("chase", false)
+	var route: String = options.get("route", "")
 	var g := Board.geometry(s.mods)
-	var out := {"won": false, "gold": 0, "darts": 0, "combos": 0, "hat_tricks": 0, "best": 0}
+	var out := {
+		"won": false, "gold": 0, "order_gold": 0, "award_gold": 0, "clear_gold": 0, "darts": 0,
+		"combos": 0, "hat_tricks": 0, "best": 0, "events": {}, "orders": {}, "flashes": 0,
+		"flash_chances": 0, "chalked": 0, "max_heat": 1.0, "max_streak": 0,
+	}
 	while s.status == "playing":
 		var hand := Rules.hand_mods(s)
 		# Half the error comes from wobble, half from random spread.
 		var spread: float = sigma * (maxf(0.5, hand.sway) + maxf(0.4, hand.scatter)) / 2.0
-		var target := _aim(s)
-		var p := Board.target_point(target.number, target.ring, g)
+		if s.flash:
+			out.flash_chances += 1
+		var t := _aim(s, chase, route)
+		var p := Board.target_point(t.number, t.ring, g)
 		var x := p.x + _gauss() * spread
 		var y := p.y + _gauss() * spread
 		var r := Rules.throw_dart(s, Board.score_at(x, y, g))
@@ -61,9 +138,23 @@ func play_game(index: int, owned: Dictionary, dart: String, purse: int, sigma: f
 			out.combos += 1
 		if r.hat_trick:
 			out.hat_tricks += 1
+		if r.flashed:
+			out.flashes += 1
+		if r.chalked:
+			out.chalked += 1
+		if r.event:
+			out.events[r.event] = out.events.get(r.event, 0) + 1
+		for o in r.orders:
+			out.orders[o.id] = out.orders.get(o.id, 0) + 1
+			out.order_gold += o.gold
+		for a in r.awards:
+			out.award_gold += a.gold
+		out.max_heat = maxf(out.max_heat, s.heat)
+		out.max_streak = maxi(out.max_streak, s.streak.count)
 		if not r.bust:
 			out.best = maxi(out.best, r.points)
 		out.gold += r.clear_gold
+		out.clear_gold += r.clear_gold
 		if r.visit_over and s.status == "playing":
 			Rules.end_visit(s)
 	out.won = s.status == "won"

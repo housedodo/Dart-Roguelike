@@ -1,26 +1,42 @@
-## Test rounds: 1. each effect and dart on its own, 2. combos, 3. whole runs
-## with shopping. Mirrors tools/balance.mjs.
+## Test rounds, mirroring tools/balance.mjs:
+## 1. every game type by skill, 2. Heat against plain darts, 3. money,
+## 4. each effect and dart alone, 5. whole runs with shopping, 6. routes.
 ##
-##   godot --headless --path godot --script res://tools/balance.gd -- [rounds]
+##   godot --headless --path godot --script res://tools/balance.gd -- [rounds] [sections]
+##
+## e.g. `-- 5000 3` runs only the money check with 5000 rounds.
 extends SceneTree
 
 const Config := preload("res://game/config.gd")
 const Upgrades := preload("res://game/upgrades.gd")
+const Orders := preload("res://game/orders.gd")
+const Heat := preload("res://game/heat.gd")
 const Sim := preload("res://tools/sim.gd")
 
-const SIGMA := 14.0  # an average player
+const SKILL := {"casual": 22.0, "average": 14.0, "good": 9.0}  # spread in millimetres
+## Each route, the upgrades built for it and the sim's style of aiming for it.
+const ROUTES := [
+	["Shanghai", "shanghai", {"shortcut": 1, "bounty": 1, "silk": 1}],
+	["Big Fish", "fish", {"wideNet": 1, "trophy": 1}],
+	["Scenic", "scenic", {"scenic": 1}],
+	["Bull", "bull", {"liveBait": 1}],
+	["Cellar", "cellar", {"cellar": 1}],
+	["Underdog", "underdog", {"underdog": 1}],
+]
 
 var sim := Sim.new()
-var runs := 200  # about 15 minutes; the web tool defaults to 1500
+var runs := 200  # the web tool defaults to 1000, but GDScript is much slower
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args and args[0].is_valid_int() and int(args[0]) > 0:
 		runs = int(args[0])
-	_single()
-	_combos()
-	_whole_runs()
+	var sections := [_game_types, _new_rules, _money, _single, _whole_runs, _routes]
+	var wanted := Array(args).slice(1).map(func(a): return int(a))
+	for i in sections.size():
+		if wanted.is_empty() or i + 1 in wanted:
+			sections[i].call()
 	quit()
 
 
@@ -28,51 +44,107 @@ func _pct(x: float) -> String:
 	return "%d%%" % roundi(x * 100.0)
 
 
-func _test(build: Dictionary, dart := "house", purse := 30, stage := 3) -> Dictionary:
-	sim.clear_cache()
+func _games(stage: int, options: Dictionary = {}) -> Array:
 	sim.reseed(7)
-	var sum := {"won": 0.0, "darts": 0.0, "combos": 0.0, "hat_tricks": 0.0, "gold": 0.0, "best": 0}
+	var all := {"sigma": SKILL.average}
+	all.merge(options, true)
+	var results := []
 	for i in runs:
-		var r := sim.play_game(stage, build, dart, purse, SIGMA)
-		for key in ["won", "darts", "combos", "hat_tricks", "gold"]:
-			sum[key] += float(r[key])
-		sum.best = maxi(sum.best, r.best)
-	for key in ["won", "darts", "combos", "hat_tricks", "gold"]:
-		sum[key] /= runs
-	return sum
+		results.append(sim.play_game(stage, all))
+	return results
+
+
+func _mean(list: Array, f: Callable) -> float:
+	var sum := 0.0
+	for r in list:
+		sum += float(f.call(r))
+	return sum / list.size()
+
+
+func _of(list: Array, key: String) -> float:
+	return _mean(list, func(r): return r[key])
+
+
+func _win_rate(stage: int, options: Dictionary = {}) -> float:
+	return _of(_games(stage, options), "won")
+
+
+func _game_types() -> void:
+	print("1. Win rate with no upgrades, games 1..5 (%d each)" % runs)
+	for mode in Config.MODES:
+		var game: Dictionary = Config.MODES[mode]
+		print("  %-8s darts %s" % [game.title, "/".join(game.darts.map(func(d): return str(d)))])
+		for skill in SKILL:
+			var row := ""
+			for stage in Config.STAGES.size():
+				row += "%6s" % _pct(_win_rate(stage, {"mode": mode, "sigma": SKILL[skill]}))
+			print("    %-8s%s" % [skill, row])
+
+
+func _new_rules() -> void:
+	print("\n2. What the new rules change (501, game 4, average player)")
+	for entry in [["plain darts", {"classic": true}], ["with Heat", {}]]:
+		var r := _games(3, entry[1])
+		var best: int = r.reduce(func(top, x): return maxi(top, x.best), 0)
+		print("  %-12s win %4s   top Heat %.2f   top streak %.1f   best dart %d" % [entry[0],
+			_pct(_of(r, "won")), _of(r, "max_heat"), _of(r, "max_streak"), best])
+	var heat := _games(3)
+	print("  spot hit %s of the time, boosts counted plain %.1f per game" % [
+		_pct(_of(heat, "flashes") / _of(heat, "flash_chances")), _of(heat, "chalked")])
+	for event in ["180", "Shanghai", "Big Fish"]:
+		print("  %-9s in %s of games" % [event, _pct(_mean(heat, func(x): return x.events.has(event)))])
+
+
+func _money_line(name: String, r: Array) -> void:
+	var gold := _of(r, "gold")
+	var typical := 0.0
+	var cheapest := 1000
+	for u in Upgrades.UPGRADES:
+		typical += u.cost
+		cheapest = mini(cheapest, u.cost)
+	typical /= Upgrades.UPGRADES.size()
+	var awards := _of(r, "award_gold")
+	var orders := _of(r, "order_gold")
+	var clear := _of(r, "clear_gold")  # the game win and the spare darts together
+	var spare := _mean(r, func(x): return x.clear_gold - Config.GOLD.stage_clear if x.won else 0)
+	print("  %-22s %3.0fg = hits %.0f, awards %.0f, orders %.0f, win %.0f, spare darts %.0f  (%.1f upgrades; cheapest %dg, average %.0fg)" % [
+		name, gold, gold - awards - orders - clear, awards, orders, clear - spare, spare,
+		gold / typical, cheapest, typical])
+
+
+func _money() -> void:
+	print("\n3. Money: gold from one first game, no upgrades")
+	for skill in SKILL:
+		for mode in ["301", "501"]:
+			_money_line("%-8s %s" % [skill, mode], _games(0, {"mode": mode, "sigma": SKILL[skill]}))
+	for mode in ["501", "701"]:
+		var r := _games(0, {"mode": mode, "chase": true})
+		_money_line("order hunter %s" % mode, r)
+		print("    game 1 win %s; game 4 win %s" % [_pct(_of(r, "won")), _pct(_win_rate(3, {"mode": mode, "chase": true}))])
+	var filled := {}
+	for r in _games(0, {"mode": "501"}):
+		for id in r.orders:
+			filled[id] = filled.get(id, 0) + 1
+	var shares := []
+	for id in filled:
+		shares.append("%s %s" % [id, _pct(filled[id] / float(runs) / (3.0 / Orders.ORDERS.size()))])
+	print("  orders filled without trying (share of games it was possible): %s" % ", ".join(shares))
 
 
 func _single() -> void:
-	var base := _test({})
-	print("Average player, game 4 (%d darts, double out). No effects: %s\n" % [Config.STAGES[3].darts, _pct(base.won)])
-	print("Each effect alone, one copy (win chance, change):")
+	print("\n4. One copy of each effect (501, game 4): win chance, change")
+	var base := _win_rate(3)
 	var solo := []
 	for u in Upgrades.UPGRADES:
-		solo.append([u.name, u.cost, _test({u.id: 1}).won])
+		solo.append([u.name, u.cost, _win_rate(3, {"owned": {u.id: 1}})])
 	solo.sort_custom(func(a, b): return a[2] > b[2])
+	print("  nothing %s" % _pct(base))
 	for row in solo:
-		var change := roundi((row[2] - base.won) * 100.0)
-		print("  %-17s %2dg  %4s  %+d" % [row[0], row[1], _pct(row[2]), change])
-	print("\nEach dart alone:")
+		print("  %-17s %2dg  %4s  %+d" % [row[0], row[1], _pct(row[2]), roundi((row[2] - base) * 100.0)])
+	var darts := []
 	for id in Upgrades.DARTS:
-		print("  %-8s %4s" % [id, _pct(_test({}, id).won)])
-
-
-func _combos() -> void:
-	var combos := [
-		["Hot streak", {"hotHand": 2, "wideTreble": 2, "magnet": 1}, "house"],
-		["One number", {"onARoll": 2, "lastOrders": 2, "hatTrick": 1}, "captain"],
-		["Neighbourhood", {"neighbourly": 2, "onARoll": 2, "hatTrick": 1}, "kraken"],
-		["Rich man", {"heavyPurse": 1, "coinPurse": 2, "brassTreble": 2}, "corsair"],
-		["Sharpshooter", {"steady": 2, "heavyBarrel": 2, "ironElbow": 1}, "gull"],
-		["Finisher", {"wideDouble": 3, "masterKey": 1, "softLanding": 1}, "harpoon"],
-		["Glass and brass", {"brassTreble": 3, "headStart": 2, "heavyBarrel": 2}, "bottle"],
-	]
-	print("\nCombo rounds (gold held 60):")
-	print("  combo             dart      win  combo darts/game  hat tricks  best dart")
-	for combo in combos:
-		var r := _test(combo[1], combo[2], 60)
-		print("  %-17s %-8s %4s %12.1f %13.1f %10d" % [combo[0], combo[2], _pct(r.won), r.combos, r.hat_tricks, r.best])
+		darts.append("%s %s" % [id, _pct(_win_rate(3, {"dart": id}))])
+	print("  darts: " + ", ".join(darts))
 
 
 ## Buy what `prefer` rates highest among three offers, while the gold lasts.
@@ -95,7 +167,6 @@ func _shop(strategy: String, state: Dictionary) -> void:
 	match strategy:
 		"buys anything": _buy(state, anything)
 		"board first": _buy(state, favour.call(["Board"]))
-		"hand first": _buy(state, favour.call(["Hand"]))
 		"combo first": _buy(state, favour.call(["Combo", "Score"]))
 		"dart first":
 			var price: int = Upgrades.DARTS.harpoon.price
@@ -105,15 +176,17 @@ func _shop(strategy: String, state: Dictionary) -> void:
 			_buy(state, anything)
 
 
-## Whole runs: earn gold, shop between games, until a game is lost.
-func _run(strategy: String) -> Dictionary:
+## A whole run: random game types, earn gold, shop between games, until one is lost.
+func _run(strategy: String, sigma: float) -> Dictionary:
 	var state := {"owned": {}, "gold": 0, "dart": "house"}
+	var modes := Config.roll_modes(sim.random)
+	var house := Heat.roll_house_bonus(sim.random)
 	var reached := Config.STAGES.size()
 	for stage in Config.STAGES.size():
 		if stage:
 			_shop(strategy, state)
-		sim.clear_cache()
-		var r := sim.play_game(stage, state.owned, state.dart, state.gold, SIGMA)
+		var r := sim.play_game(stage, {"mode": modes[stage], "owned": state.owned, "dart": state.dart,
+			"purse": state.gold, "house": house, "sigma": sigma})
 		state.gold += r.gold
 		if not r.won:
 			reached = stage
@@ -126,16 +199,23 @@ func _run(strategy: String) -> Dictionary:
 
 func _whole_runs() -> void:
 	var full := maxi(1, roundi(runs / 5.0))
-	print("\nWhole runs (%d each): share that won games 1..5, and effects owned at the end" % full)
-	for strategy in ["never shops", "buys anything", "board first", "hand first", "combo first", "dart first"]:
-		sim.reseed(11)
-		var results := []
-		for i in full:
-			results.append(_run(strategy))
-		var row := ""
-		for stage in Config.STAGES.size():
-			row += "%5s" % _pct(results.filter(func(r): return r.reached > stage).size() / float(full))
-		var owned := 0
-		for r in results:
-			owned += r.owned
-		print("  %-14s%s   %.1f effects" % [strategy, row, owned / float(full)])
+	for skill in SKILL:
+		print("\n5. Whole runs, %s (%d each): share that won games 1..5, effects owned at the end" % [skill, full])
+		for strategy in ["never shops", "buys anything", "board first", "combo first", "dart first"]:
+			sim.reseed(11)
+			var results := []
+			for i in full:
+				results.append(_run(strategy, SKILL[skill]))
+			var row := ""
+			for stage in Config.STAGES.size():
+				row += "%5s" % _pct(results.filter(func(r): return r.reached > stage).size() / float(full))
+			print("  %-14s%s   %.1f effects" % [strategy, row, _of(results, "owned")])
+
+
+func _routes() -> void:
+	print("\n6. Routes (501, game 4, average player): win chance aiming as usual, and aiming for the route")
+	print("  route      no upgrades: usual  route    with upgrades: usual  route")
+	for route in ROUTES:
+		print("  %-10s %18s %6s %21s %6s" % [route[0],
+			_pct(_win_rate(3)), _pct(_win_rate(3, {"route": route[1]})),
+			_pct(_win_rate(3, {"owned": route[2]})), _pct(_win_rate(3, {"owned": route[2], "route": route[1]}))])
