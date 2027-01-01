@@ -5,16 +5,16 @@ extends RefCounted
 const Upgrades := preload("res://game/upgrades.gd")
 const Heat := preload("res://game/heat.gd")
 
-const PRICE := 8    # gold for a set of darts
+const PRICE := 16   # gold for a set of darts
 const DARTS := 3
 const REFUND := 2   # a dart that hits no prize pays this back
-const RADIUS := {"common": 28.0, "uncommon": 18.0, "rare": 10.0}
-const COUNT := {"common": 6, "uncommon": 4, "rare": 2}
-## Twelve pegs, four across and three down.
+const RADIUS := {"common": 20.0, "uncommon": 13.0, "rare": 7.0}
+const COUNT := {"common": 4, "uncommon": 3, "rare": 2}
+## Nine pegs, three across and three down.
 const PEGS := [
-	Vector2(-135, 90), Vector2(-45, 90), Vector2(45, 90), Vector2(135, 90),
-	Vector2(-135, 0), Vector2(-45, 0), Vector2(45, 0), Vector2(135, 0),
-	Vector2(-135, -90), Vector2(-45, -90), Vector2(45, -90), Vector2(135, -90),
+	Vector2(-120, 90), Vector2(0, 90), Vector2(120, 90),
+	Vector2(-120, 0), Vector2(0, 0), Vector2(120, 0),
+	Vector2(-120, -90), Vector2(0, -90), Vector2(120, -90),
 ]
 
 

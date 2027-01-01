@@ -5,6 +5,7 @@ extends Control
 const Upgrades := preload("res://game/upgrades.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
+const Prizes := preload("res://game/prizes.gd")
 
 signal pay_pressed
 signal swap_pressed(index: int)
@@ -178,7 +179,7 @@ func _ready() -> void:
 	_stall_text = _text("", 16, GOLD)
 	count.add_child(_stall_text)
 	_stall.add_child(count)
-	_pay = _button("3 darts · 8 gold [B]", func(): pay_pressed.emit())
+	_pay = _button("%d darts · %d gold [B]" % [Prizes.DARTS, Prizes.PRICE], func(): pay_pressed.emit())
 	_stall.add_child(_pay)
 	add_child(_stall)
 	_stall.visible = false

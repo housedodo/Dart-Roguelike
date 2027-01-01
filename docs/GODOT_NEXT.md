@@ -21,17 +21,17 @@ The JavaScript is the reference. `docs/GODOT_PROMPT.md` describes the rules.
 ## Step 2: the prize board (replaces the upgrade cards)
 
 Between games, a second fairground-style board hangs with prizes. Three darts
-cost 8 gold, and you throw them with the same hold and release as in a game.
+cost 16 gold, and you throw them with the same hold and release as in a game.
 You keep what you hit. Pay for another three as often as you can afford.
 
-- 12 prizes on the board: 6 common (28 mm radius), 4 uncommon (18 mm),
-  2 rare (10 mm). Show them as balloons, corks and beer mats.
+- 9 prizes on the board: 4 common (20 mm radius), 3 uncommon (13 mm),
+  2 rare (7 mm). Show them as balloons, corks and beer mats.
 - Common: upgrades priced 14 or less. Uncommon: 16 to 18. Rare: 20 and up.
 - A dart that hits no prize pays 2 gold back, so no throw is wasted.
 - A popped prize is replaced before the next set of three.
 - All normal prizes stay visible, and aiming at one shows its name and effect
   before you release.
-- One small black mystery balloon (10 mm radius) holds a random rare part, not
+- One small black mystery balloon (7 mm radius) holds a random rare part, not
   revealed until popped. Never more than one on the board, and it counts as one
   of the 2 rare prizes.
 

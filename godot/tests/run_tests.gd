@@ -388,7 +388,7 @@ func test_prize_board() -> void:
 			kinds[p.rarity] += 1
 			ids[p.id] = true
 			right = right and Prizes.rarity(Prizes.upgrade(p.id)) == p.rarity
-		check(kinds == {"common": 6, "uncommon": 4, "rare": 2} and ids.size() == 12 and right, "6, 4 and 2, all different")
+		check(kinds == Prizes.COUNT and ids.size() == Prizes.PEGS.size() and right, "each rarity in its number, all different")
 	for u in Upgrades.UPGRADES:
 		var expected := "common" if u.cost <= 14 else "uncommon" if u.cost <= 18 else "rare"
 		check(Prizes.rarity(u) == expected and (u.cost < 15 or u.cost > 15), "rarity of " + u.id)

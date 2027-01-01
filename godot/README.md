@@ -37,7 +37,7 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
 
 ## Extras the web version does not have
 
-- A prize board in place of the upgrade shop: three darts for 8 gold, keep what
+- A prize board in place of the upgrade shop: three darts for 16 gold, keep what
   you hit, 2 gold back for a miss, and one black mystery balloon
   (`game/prizes.gd`). It hangs down a hallway behind a roller hatch
   (`scene/booth.gd`).
