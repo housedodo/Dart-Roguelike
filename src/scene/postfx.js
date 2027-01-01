@@ -16,6 +16,7 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D worldColor, worldDepth, handColor, handDepth;
   uniform vec2 texel;
   uniform vec2 worldRange, handRange; // camera near and far
+  uniform float outlineJump, outlineStrength;
   varying vec2 vUv;
 
   float dist(sampler2D map, vec2 uv, vec2 range) {
@@ -42,7 +43,7 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     vec3 color = texture2D(worldColor, vUv).rgb;
-    color *= 1.0 - 0.55 * edge(worldDepth, worldRange, 0.018);
+    color *= 1.0 - outlineStrength * edge(worldDepth, worldRange, outlineJump);
 
     vec4 hand = texture2D(handColor, vUv);
     color *= 1.0 - 0.7 * edge(handDepth, handRange, 0.06);
@@ -62,13 +63,16 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function createPostFx(renderer) {
+// outlineJump is the depth step (metres) that gets a dark line: smaller values
+// pick out finer relief.
+export function createPostFx(renderer, { outlineJump = 0.018, outlineStrength = 0.55 } = {}) {
   const world = target();
   const hand = target();
   const material = new THREE.ShaderMaterial({
     uniforms: {
       worldColor: { value: world.texture }, worldDepth: { value: world.depthTexture },
       handColor: { value: hand.texture }, handDepth: { value: hand.depthTexture },
+      outlineJump: { value: outlineJump }, outlineStrength: { value: outlineStrength },
       texel: { value: new THREE.Vector2() },
       worldRange: { value: new THREE.Vector2() }, handRange: { value: new THREE.Vector2() },
     },
@@ -81,6 +85,10 @@ export function createPostFx(renderer) {
   const flat = new THREE.Camera();
 
   return {
+    setOutline(jump, strength) {
+      material.uniforms.outlineJump.value = jump;
+      material.uniforms.outlineStrength.value = strength;
+    },
     resize(width, height) {
       world.setSize(width, height);
       hand.setSize(width, height);
