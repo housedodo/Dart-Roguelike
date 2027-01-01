@@ -15,6 +15,8 @@ const BLOCKY := 2
 const GLOVE := 3
 const NAIL := Color("edb7a2")
 const GRIP := Vector3(-0.008, 0.012, -0.062)  # barrel sits between the fingertips
+## Where the barrel of the held dart crosses the fingertips.
+const PINCH := Vector3(-0.005, 0.0095, 0.0)
 const DRAW_STIFF := 13.0
 # Poses as lean, reach and lift.
 const DRAWN := Vector3(0.24, 0.06, 0.0)
@@ -159,13 +161,15 @@ func _build_hand() -> void:
 	_thumb = Node3D.new()
 	_thumb.position = Vector3(0.056, -0.09, 0.052)
 	_model.add_child(_thumb)
+	var thumb_pad := _pad(Vector3(-0.55, -0.8, 0.25))
+	var index_pad := _pad(Vector3(0.45, 0.85, -0.2))
 	_finger(_thumb, [Vector4(0.056, -0.09, 0.052, 0.027), Vector4(0.015, -0.062, 0.029, 0.0188),
-		Vector4(-0.007, -0.033, 0.013, 0.0158), Vector4(-0.012, -0.01, 0.002, 0.0108)], Vector3(-1.0, 0.15, 0.6))
+		Vector4(-0.007, -0.033, 0.013, 0.0158), thumb_pad], Vector3(-1.0, 0.15, 0.6))
 	_index = Node3D.new()
 	_index.position = Vector3(0.07, -0.032, 0.036)
 	_model.add_child(_index)
 	_finger(_index, [Vector4(0.07, -0.032, 0.036, 0.021), Vector4(0.047, 0.019, 0.01, 0.0165),
-		Vector4(0.028, 0.022, 0.001, 0.0145), Vector4(0.011, 0.01, -0.002, 0.0108)], Vector3(0.1, 0.8, 0.6))
+		Vector4(0.028, 0.022, 0.001, 0.0145), index_pad], Vector3(0.1, 0.8, 0.6))
 	# The other three fan out, relaxed.
 	_finger(_model, [Vector4(0.087, -0.047, 0.042, 0.021), Vector4(0.072, 0.017, 0.01, 0.0163),
 		Vector4(0.051, 0.045, -0.013, 0.014), Vector4(0.029, 0.052, -0.028, 0.0108)], Vector3(0.0, 0.7, 0.7))
@@ -206,6 +210,15 @@ func _build_hand() -> void:
 		_prism(_model, [forearm, elbow], [0.052, 0.082], [cloth, cloth], 7)
 	else:
 		_prism(_model, [forearm, elbow], [0.038, 0.068], [SKIN, SKIN], 6)
+
+
+## The last joint of a pinching finger, lying against the barrel on the `side`
+## it presses from. Fatter designs sit further out, so each just squeezes it.
+func _pad(side: Vector3) -> Vector4:
+	const RADIUS := 0.0108
+	var drawn: float = RADIUS * (1.38 if design == CHUNKY else 1.06)  # as _finger builds it
+	var at := PINCH + side.normalized() * (drawn - (0.001 if design == CHUNKY else 0.0035))
+	return Vector4(at.x, at.y, at.z, RADIUS)
 
 
 func _finger(parent: Node3D, joints: Array, nail: Vector3) -> void:
