@@ -10,6 +10,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Sum := preload("res://ui/sum.gd")
+const Prizes := preload("res://game/prizes.gd")
 
 var g := Board.geometry()
 var failures := 0
@@ -26,6 +27,8 @@ func _initialize() -> void:
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
 		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
+		# The prize board.
+		test_prize_board, test_prize_throws,
 		# The sum shown on every dart.
 		test_sum_adds_up, test_sum_reads_plainly,
 	]
@@ -172,7 +175,7 @@ func test_stack_limits() -> void:
 	var owned := {}
 	for u in Upgrades.UPGRADES:
 		owned[u.id] = u.max
-	check(Upgrades.roll_shop(owned).is_empty(), "nothing left to offer")
+	check(Prizes.new_board(owned).all(func(p): return p.id == ""), "nothing left to hang")
 	check(Upgrades.mods_for(owned).sway > 0.6, "sway limit")
 	finished += 1
 
@@ -370,6 +373,47 @@ func test_routes() -> void:
 	var dog := play_turns(hot_stage({"mode": "701"}, {"underdog": 1}),
 		[7, 7, 7, 19, 7, 19, 19, 7].map(func(n): return [n, "single"]))
 	check(dog[4].points == 37 and dog[7].points == 7, "one stray forgiven, two are not")
+	finished += 1
+
+
+func test_prize_board() -> void:
+	for game in 200:
+		var board := Prizes.new_board({})
+		var kinds := {"common": 0, "uncommon": 0, "rare": 0}
+		var ids := {}
+		var right := true
+		for p in board:
+			kinds[p.rarity] += 1
+			ids[p.id] = true
+			right = right and Prizes.rarity(Prizes.upgrade(p.id)) == p.rarity
+		check(kinds == {"common": 6, "uncommon": 4, "rare": 2} and ids.size() == 12 and right, "6, 4 and 2, all different")
+	for u in Upgrades.UPGRADES:
+		var expected := "common" if u.cost <= 14 else "uncommon" if u.cost <= 18 else "rare"
+		check(Prizes.rarity(u) == expected and (u.cost < 15 or u.cost > 15), "rarity of " + u.id)
+	# Prizes never touch, so one dart can only ever win one.
+	for a in Prizes.PEGS.size():
+		for b in range(a + 1, Prizes.PEGS.size()):
+			check(Prizes.PEGS[a].distance_to(Prizes.PEGS[b]) > 56.0, "pegs apart")
+	finished += 1
+
+
+func test_prize_throws() -> void:
+	var board := Prizes.new_board({})
+	var target: Dictionary = board[5]
+	var id: String = target.id
+	var edge: float = Prizes.RADIUS[target.rarity] - 0.5
+	var won := Prizes.throw_at(board, target.x + edge, target.y)
+	check(won.id == id and won.gold == 0 and board[5].id == "", "you keep what you hit")
+	check(Prizes.throw_at(board, target.x, target.y).gold == 2, "an empty peg pays 2 back")
+	check(Prizes.throw_at(board, 0, 500).gold == 2, "a miss pays 2 back")
+	check(3 * Prizes.REFUND < Prizes.PRICE, "missing on purpose never pays")
+	Prizes.refill(board, {})
+	check(board[5].id != "" and Prizes.rarity(Prizes.upgrade(board[5].id)) == board[5].rarity, "restocked")
+	# What has reached its limit comes down.
+	var maxed := {board[0].id: Prizes.upgrade(board[0].id).max}
+	var old: String = board[0].id
+	Prizes.refill(board, maxed)
+	check(board.all(func(p): return p.id != old), "maxed prizes are taken down")
 	finished += 1
 
 

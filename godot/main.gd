@@ -1,5 +1,5 @@
-## Walk the pub, step up to the line, play the five games, buy upgrades at the
-## table and darts from the wall.
+## Walk the pub, step up to the line, play the five games, win upgrades at the
+## prize board between them and buy darts from the wall.
 extends Node3D
 
 const Config := preload("res://game/config.gd")
@@ -10,6 +10,8 @@ const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
 const Sum := preload("res://ui/sum.gd")
+const Prizes := preload("res://game/prizes.gd")
+const PrizeBoard := preload("res://scene/prizeboard.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
 const Dart := preload("res://scene/dart.gd")
@@ -28,10 +30,11 @@ const Details := preload("res://scene/details.gd")
 const BULL_HEIGHT := 1.73
 const THROW_DISTANCE := 2.37
 const FACE_Z := 0.009         # aim at the tiles, not the board body
+const PRIZE_AT := Vector3(2.9, BULL_HEIGHT, 3.7)  # on the right wall
 const FLIGHT_TIME := 0.42
 const ROAM_FOV := 64.0
 const CAT := Vector2(-2.08, 4.28)  # where it sleeps, as (x, z)
-const PROMPTS := {"cat": "Pet the cat", "line": "Step up to the line", "upgrades": "Buy upgrades", "darts": "Look at the dart wall", "bar": "Order at the bar"}
+const PROMPTS := {"cat": "Pet the cat", "line": "Step up to the line", "prizes": "Try the prize board", "darts": "Look at the dart wall", "bar": "Order at the bar"}
 
 var thrower := Thrower.new()
 var stage_index := 0
@@ -45,13 +48,16 @@ var owned := {}
 var gold := 0
 var state := {}
 var geometry := {}
-var offers := []
-var reroll_cost := 3
+var prizes := []               # what hangs on the prize board
+var prize_darts := 0           # darts paid for and not yet thrown
+var spot := "darts"            # which board the line in use faces
+var prize_board: Node3D
 var darts_owned := ["house"]
 var equipped := "house"
 var stuck: Array[Node3D] = []  # darts in the board this visit
+var prize_stuck: Array[Node3D] = []
 var flight := {}               # the dart in the air, or empty
-var menu := ""                 # "" | "title" | "over" | "upgrades" | "darts" | "bar"
+var menu := ""                 # "" | "title" | "over" | "darts" | "bar"
 var camera: Camera3D
 var player := Player.new()
 var view := "roam"             # "roam" | "going" | "line" | "returning"
@@ -87,8 +93,7 @@ func _ready() -> void:
 	layer.add_child(_reticle)
 	hud = Hud.new()
 	layer.add_child(hud)
-	hud.buy_pressed.connect(buy)
-	hud.reroll_pressed.connect(reroll)
+	hud.pay_pressed.connect(pay_for_darts)
 	hud.dart_pressed.connect(pick_dart)
 	hud.leave_pressed.connect(leave_menu)
 	hud.mute_pressed.connect(toggle_mute)
@@ -189,6 +194,11 @@ func _build_room() -> void:
 	board.position.y = BULL_HEIGHT
 	add_child(board)
 
+	prize_board = PrizeBoard.new()
+	prize_board.position = PRIZE_AT
+	prize_board.rotation.y = -PI / 2.0  # its right is the player's right
+	add_child(prize_board)
+
 
 func new_run() -> void:
 	stage_index = 0
@@ -197,14 +207,17 @@ func new_run() -> void:
 	orders = Orders.roll_orders()
 	owned = {}
 	gold = 0
-	offers = Upgrades.roll_shop(owned)
-	reroll_cost = 3
+	prizes = Prizes.new_board(owned)
+	prize_darts = 0
+	spot = "darts"
 	darts_owned = ["house"]
 	equipped = "house"
 	view = "roam"
 	blend = 0.0
 	player.reset()
 	hud.clear_callouts()
+	prize_board.set_prizes(prizes)
+	_clear(prize_stuck)
 	prepare_stage()
 	_place_camera()
 	_show_screen("title", "Last Orders: 501", [
@@ -212,7 +225,7 @@ func new_run() -> void:
 		"Trebles, doubles and bulls build Heat, which multiplies your score. A miss puts it out.",
 		"Walk with W A S D, look with the mouse, press E to use things.",
 		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
-		"Upgrades and darts are on the right, the bar is on the left."], "Come in")
+		"Between games, win upgrades at the prize board on the right. Darts are there too; the bar is on the left."], "Come in")
 
 
 ## Set up the game (also after buying, so upgrades apply before the first dart).
@@ -233,6 +246,14 @@ func prepare_stage() -> void:
 	thrower.mods = Rules.hand_mods(state)
 	_find_hint()
 	refresh()
+
+
+## Apply a new upgrade to the game to come, without dropping the pause before
+## the prize board is restocked.
+func prepare_stage_keeping_the_stall() -> void:
+	var waiting := _after
+	prepare_stage()
+	_after = waiting
 
 
 ## The finish search can take most of a second, so it runs beside the game.
@@ -268,9 +289,13 @@ func _exit_tree() -> void:
 
 
 func clear_darts() -> void:
-	for dart in stuck:
+	_clear(stuck)
+
+
+func _clear(darts: Array[Node3D]) -> void:
+	for dart in darts:
 		dart.queue_free()
-	stuck.clear()
+	darts.clear()
 
 
 func refresh() -> void:
@@ -288,21 +313,39 @@ func refresh() -> void:
 		"gold": gold, "owned": owned, "visit": visit, "hint": _hint_text(),
 		"heat": state.heat, "streak": state.streak, "house": state.house, "orders": state.orders,
 	})
-	hud.set_view(view == "line")
+	_show_view()
 	hud.set_muted(sfx.muted)
 	var thrown: int = state.budget - state.darts_left
 	var turn := maxi(1, ceili(thrown / 3.0) + (0 if state.visit.size() else 1))
 	chalkboard.draw("%s - %d/%d" % [_mode_title().to_upper(), stage_index + 1, Config.STAGES.size()], state.score, turn,
 		state.darts_left, state.double_out, state.cricket)
 	match menu:
-		"upgrades":
-			hud.show_shop(gold, offers, owned, reroll_cost, started())
 		"darts":
 			hud.show_darts(gold, darts_owned, equipped, started())
 		"bar":
 			hud.show_bar()
 		"":
 			hud.close_overlay()
+
+
+func _show_view() -> void:
+	hud.set_view("" if view != "line" else spot)
+	hud.show_stall(prize_darts, gold >= Prizes.PRICE, started())
+
+
+func at_prizes() -> bool:
+	return view == "line" and spot == "prizes"
+
+
+## Three more darts for the prize board.
+func pay_for_darts() -> void:
+	if not at_prizes() or menu != "" or started() or prize_darts > 0 or gold < Prizes.PRICE \
+			or not flight.is_empty() or _after.is_valid():
+		return
+	gold -= Prizes.PRICE
+	prize_darts = Prizes.DARTS
+	sfx.play("buy")
+	prepare_stage()  # Heavy Purse counts the gold held
 
 
 func _show_screen(name: String, title: String, lines: Array, action: String) -> void:
@@ -323,6 +366,14 @@ func leave_menu() -> void:
 
 func toggle_mute() -> void:
 	hud.set_muted(sfx.toggle_mute())
+
+
+func _prize_text(peg: int) -> Dictionary:
+	if peg < 0:
+		return {}
+	var u := Prizes.upgrade(prizes[peg].id)
+	return {"name": u.name, "text": u.text, "note": "%s · you have %d of %d" % [
+		Prizes.rarity(u).capitalize(), owned.get(u.id, 0), u.max]}
 
 
 func _mode_title() -> String:
@@ -354,10 +405,11 @@ func interact() -> void:
 			"cat":
 				if pub.pet(player.position):
 					sfx.play("purr")
-			"line":
+			"line", "prizes":
+				spot = "prizes" if nearest() == "prizes" else "darts"
 				view = "going"
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			"upgrades", "darts", "bar":
+			"darts", "bar":
 				menu = nearest()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				refresh()
@@ -375,16 +427,22 @@ func step_back() -> void:
 	thrower.cancel()
 	view = "returning"
 	# Come back facing the board, just behind the line.
-	player.position = Vector3(0.0, Player.EYE, THROW_DISTANCE + 0.3)
-	player.yaw = 0.0
+	if spot == "prizes":
+		player.position = Vector3(PRIZE_AT.x - THROW_DISTANCE - 0.3, Player.EYE, PRIZE_AT.z)
+		player.yaw = -PI / 2.0
+	else:
+		player.position = Vector3(0.0, Player.EYE, THROW_DISTANCE + 0.3)
+		player.yaw = 0.0
 	player.pitch = -0.02
 	refresh()
 
 
 func _place_camera() -> void:
 	var t := smoothstep(0.0, 1.0, blend)
-	camera.position = player.position.lerp(Vector3(0.0, BULL_HEIGHT, THROW_DISTANCE), t)
-	camera.rotation = Vector3(player.pitch * (1.0 - t), wrapf(player.yaw, -PI, PI) * (1.0 - t), 0.0)
+	var target: Node3D = prize_board if spot == "prizes" else board
+	var line := target.to_global(Vector3(0.0, 0.0, THROW_DISTANCE))
+	camera.position = player.position.lerp(line, t)
+	camera.rotation = Vector3(player.pitch * (1.0 - t), lerp_angle(player.yaw, target.rotation.y, t), 0.0)
 	# At the line, the same narrow view as the web version: about a metre of wall.
 	camera.fov = lerpf(ROAM_FOV, rad_to_deg(2.0 * atan(0.98 / 2.0 / THROW_DISTANCE)), t)
 	# A little brighter while walking, moodier at the line.
@@ -406,7 +464,7 @@ func _move(delta: float) -> void:
 		if blend == 1.0:
 			view = "line"
 			refresh()
-			if not started():
+			if spot == "darts" and not started():
 				hud.callout("%s: %s" % [Config.STAGES[stage_index].name, _mode_title()], "mult")
 	elif view == "returning":
 		blend = maxf(0.0, blend - delta / 0.5)
@@ -426,11 +484,14 @@ func _process(delta: float) -> void:
 	tavern.animate(_time)
 	details.animate(_time)
 	pub.animate(_time, player.position)
-	village.visible = view != "line"  # no windows in sight from the line
+	village.visible = view != "line" or spot == "prizes"  # no windows in sight from the line
 	if village.visible:
 		village.animate(_time)
 	hand.visible = view == "line"
-	hand.update(delta, thrower.aim, thrower.wobble, thrower.holding, state.darts_left > 0)
+	hand.update(delta, thrower.aim, thrower.wobble, thrower.holding,
+		prize_darts > 0 if spot == "prizes" else state.darts_left > 0)
+	var under := Prizes.peg_at(prizes, thrower.aim.x, thrower.aim.y) if at_prizes() and menu == "" else -1
+	hud.show_prize(_prize_text(under))
 	if _after.is_valid():
 		_wait -= delta
 		if _wait <= 0.0:
@@ -469,14 +530,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				leave_menu()
 			elif key in [KEY_E, KEY_ESCAPE] and menu not in ["title", "over"]:
 				close_menu()
-			elif menu == "upgrades" and key == KEY_R:
-				reroll()
-			elif menu == "upgrades" and key >= KEY_1 and key <= KEY_3:
-				buy(key - KEY_1)
 			elif menu == "darts" and key >= KEY_1 and key <= KEY_7:
 				pick_dart(key - KEY_1)
 		elif key == KEY_E:
 			interact()
+		elif key == KEY_B:
+			pay_for_darts()
 		elif key == KEY_F:
 			hud.callout("Fire: " + tavern.next_fire(), "combo")
 		elif key == KEY_G:
@@ -499,26 +558,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## False in a menu, once the game is over, and while a dart is in the air or
 ## the board is about to be cleared.
 func can_throw() -> bool:
-	return view == "line" and menu == "" and state.status == "playing" and flight.is_empty() and not _after.is_valid()
-
-
-func buy(i: int) -> void:
-	if started() or i >= offers.size() or offers[i].is_empty() or gold < offers[i].cost:
-		return
-	gold -= offers[i].cost
-	owned[offers[i].id] = owned.get(offers[i].id, 0) + 1
-	offers[i] = {}
-	sfx.play("buy")
-	prepare_stage()
-
-
-func reroll() -> void:
-	if started() or gold < reroll_cost:
-		return
-	gold -= reroll_cost
-	reroll_cost += 2
-	offers = Upgrades.roll_shop(owned)
-	prepare_stage()
+	var ready: bool = prize_darts > 0 and not started() if spot == "prizes" else state.status == "playing"
+	return view == "line" and menu == "" and ready and flight.is_empty() and not _after.is_valid()
 
 
 ## Buy the dart if it is not yours yet, and take it in hand.
@@ -537,17 +578,20 @@ func pick_dart(i: int) -> void:
 	prepare_stage()
 
 
-## `impact` is where the dart will land, in millimetres from the bull.
+## `impact` is where the dart will land, in millimetres from the bull or the
+## middle of the prize board.
 func launch(impact: Vector2) -> void:
 	hand.flick()
 	sfx.play("throw")
 	var dart := Dart.create(equipped)
-	var from := Vector3(0.09, BULL_HEIGHT - 0.14, THROW_DISTANCE - 0.55)
-	var to := Vector3(impact.x * 0.001, BULL_HEIGHT + impact.y * 0.001,
-		board.surface_z(impact.x, impact.y) - 0.004)  # the point sinks in a little
+	var target: Node3D = prize_board if spot == "prizes" else board
+	var depth: float = prize_board.surface_z(prizes, impact.x, impact.y) if spot == "prizes" \
+		else board.surface_z(impact.x, impact.y)
+	var from := target.to_global(Vector3(0.09, -0.14, THROW_DISTANCE - 0.55))
+	var to := target.to_global(Vector3(impact.x * 0.001, impact.y * 0.001, depth - 0.004))  # the point sinks in a little
 	add_child(dart)
 	dart.position = from
-	flight = {"dart": dart, "from": from, "to": to, "impact": impact, "t": 0.0}
+	flight = {"dart": dart, "from": from, "to": to, "impact": impact, "t": 0.0, "spot": spot, "turn": target.rotation.y}
 
 
 func _on_arc(t: float) -> Vector3:
@@ -566,11 +610,17 @@ func _fly(delta: float) -> void:
 		dart.look_at(_on_arc(minf(1.0, flight.t + 0.04)))
 		return
 	var impact: Vector2 = flight.impact
-	flight = {}
+	var prize: bool = flight.spot == "prizes"
 	# Rest at a slight angle so the barrel stays visible from the line.
-	dart.rotation = Vector3(-0.28 - randf() * 0.12, (randf() - 0.5) * 0.25 - impact.x / 900.0, 0.0)
-	stuck.append(dart)
-	land(impact)
+	dart.basis = Basis(Vector3.UP, flight.turn) * Basis.from_euler(
+		Vector3(-0.28 - randf() * 0.12, (randf() - 0.5) * 0.25 - impact.x / 900.0, 0.0))
+	flight = {}
+	if prize:
+		prize_stuck.append(dart)
+		land_prize(impact)
+	else:
+		stuck.append(dart)
+		land(impact)
 
 
 func land(impact: Vector2) -> void:
@@ -656,8 +706,6 @@ func _stage_won(clear_gold: int) -> void:
 		return
 	stage_index += 1
 	orders = Orders.roll_orders()
-	offers = Upgrades.roll_shop(owned)
-	reroll_cost = 3
 	step_back()
 	prepare_stage()
 	hud.callout("Game won +%d gold" % clear_gold, "mult")
@@ -670,16 +718,47 @@ func _game_over() -> void:
 		"You reached game %d of %d." % [stage_index + 1, Config.STAGES.size()]], "Try again")
 
 
-## Screen position -> millimetres on the face of the board.
+## A dart in the prize board: you keep what you hit.
+func land_prize(impact: Vector2) -> void:
+	sfx.play("thud")
+	prize_darts -= 1
+	var won := Prizes.throw_at(prizes, impact.x, impact.y)
+	if won.id:
+		var u := Prizes.upgrade(won.id)
+		owned[won.id] = owned.get(won.id, 0) + 1
+		hud.callout("You won %s!" % u.name, "mult")
+		sfx.play("win")
+	else:
+		gold += won.gold
+		hud.callout("No prize · +%d gold back" % won.gold, "")
+	prize_board.set_prizes(prizes)
+	if prize_darts == 0:
+		_later(1.2, _restock)
+	prepare_stage_keeping_the_stall()
+
+
+## New prizes go up on the empty pegs before the next set.
+func _restock() -> void:
+	_clear(prize_stuck)
+	Prizes.refill(prizes, owned)
+	prize_board.set_prizes(prizes)
+	refresh()
+
+
+## Screen position -> millimetres on the face of the board being thrown at.
 func to_board(screen: Vector2) -> Vector2:
-	var origin := camera.project_ray_origin(screen)
-	var direction := camera.project_ray_normal(screen)
-	var point := origin + direction * ((FACE_Z - origin.z) / direction.z)
-	return Vector2(point.x, point.y - BULL_HEIGHT) * 1000.0
+	var target: Node3D = prize_board if spot == "prizes" else board
+	var origin := target.to_local(camera.project_ray_origin(screen))
+	var direction := target.global_basis.inverse() * camera.project_ray_normal(screen)
+	var face := 0.0 if spot == "prizes" else FACE_Z
+	var point := origin + direction * ((face - origin.z) / direction.z)
+	return Vector2(point.x, point.y) * 1000.0
 
 
 func to_screen(mm: Vector2) -> Vector2:
-	return camera.unproject_position(Vector3(mm.x * 0.001, BULL_HEIGHT + mm.y * 0.001, FACE_Z))
+	var target: Node3D = prize_board if spot == "prizes" else board
+	var face := 0.022 if spot == "prizes" else FACE_Z
+	return camera.unproject_position(target.to_global(Vector3(mm.x * 0.001, mm.y * 0.001, face)))
 
 
 func _draw_reticle() -> void:

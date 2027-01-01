@@ -43,7 +43,7 @@ const BOUNDS := Rect2(-HALF, 0.35, HALF * 2.0, BACK - 0.35)
 const STATIONS := {
 	"cat": [Vector2(-2.08, 4.28), 1.15],  # all round her; before the bar, which it overlaps
 	"line": [Vector2(0.0, OCHE + 0.2), 0.6],
-	"upgrades": [Vector2(2.05, 3.7), 0.85],
+	"prizes": [Vector2(2.05, 3.7), 0.85],
 	"bar": [Vector2(-1.4, 2.9), 1.3],
 	"darts": [Vector2(2.4, 1.55), 0.85],
 }
@@ -365,14 +365,12 @@ func _upgrade_table() -> void:
 	for leg in [Vector2(-0.24, -0.58), Vector2(0.24, -0.58), Vector2(-0.24, 0.58), Vector2(0.24, 0.58)]:
 		_box(0.07, 0.82, 0.07, DARK, 2.62 + leg.x, 0.41, z + leg.y)
 	_box(0.5, 0.012, 1.0, Color("1d3c78"), 2.6, 0.876, z)
-	for dz in [-0.22, 0.0, 0.22]:
-		_box(0.17, 0.008, 0.13, Color("f0ddae"), 2.46, 0.886, z + dz)
 	for i in 5:
 		_cyl(0.035, 0.035, 0.012, 8, Color("f2c14e"), 2.52, 0.888 + i * 0.013, z - 0.44)
 	_box(0.32, 0.2, 0.36, MID, 2.72, 0.98, z + 0.38)  # iron-bound chest
 	_box(0.34, 0.06, 0.38, DARK, 2.72, 1.11, z + 0.38)
 	_candle(2.75, 0.87, z - 0.42)
-	_sign("UPGRADES", 2.9, 2.2, z, -PI / 2.0)
+	_sign("PRIZES", 2.9, 2.2, z, -PI / 2.0)
 	_light(2.3, 1.9, z, 0.6, 2.6)
 	_solid(2.65, z, 0.65, 1.35)
 

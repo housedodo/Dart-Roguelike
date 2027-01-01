@@ -122,14 +122,3 @@ static func _apply(mods: Dictionary, changes: Dictionary) -> void:
 			mods[key] = changes[key]
 		else:
 			mods[key] += changes[key]
-
-
-## Draw `count` distinct upgrades that are not maxed out. `random` returns
-## 0 up to 1, so the balance simulator can seed it.
-static func roll_shop(owned: Dictionary, count: int = 3, random := Callable()) -> Array:
-	var pool := UPGRADES.filter(func(u): return owned.get(u.id, 0) < u.max)
-	var offers := []
-	while offers.size() < count and pool:
-		var roll: float = random.call() if random.is_valid() else randf()
-		offers.append(pool.pop_at(mini(int(roll * pool.size()), pool.size() - 1)))
-	return offers

@@ -5,8 +5,10 @@ extends RefCounted
 
 const Board := preload("res://game/board.gd")
 const Rules := preload("res://game/rules.gd")
+const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
+const Prizes := preload("res://game/prizes.gd")
 
 var _seed := 1
 
@@ -102,6 +104,51 @@ func _aim(s: Dictionary, chase: bool, route: String) -> Dictionary:
 	if s.score > 62:
 		return _bed(20, "treble")
 	return _bed(clampi(s.score - 32, 1, 20), "single")
+
+
+## The prize board between games: pay for three darts while the gold lasts,
+## each thrown at the prize `want` rates highest for its chance of a hit, with
+## the usual spread. Changes `owned` and `prizes`; returns the gold left and
+## the ids won.
+func visit_stall(prizes: Array, owned: Dictionary, gold: int, dart: String, sigma: float,
+		want: Callable, refill := true) -> Dictionary:
+	var out := {"gold": gold, "won": [], "sets": 0, "refunds": 0}
+	while out.gold >= Prizes.PRICE:
+		var hand: Dictionary = Upgrades.mods_for(owned, dart)
+		var spread: float = sigma * (maxf(0.5, hand.sway) + maxf(0.4, hand.scatter)) / 2.0
+		var best := _wanted(prizes, owned, spread, want)
+		if best < 0:
+			break  # nothing worth a dart
+		out.gold -= Prizes.PRICE
+		out.sets += 1
+		for i in Prizes.DARTS:
+			best = _wanted(prizes, owned, spread, want)
+			var aim := Vector2(prizes[best].x, prizes[best].y) if best >= 0 else Vector2(0, 500)
+			var won := Prizes.throw_at(prizes, aim.x + _gauss() * spread, aim.y + _gauss() * spread)
+			out.gold += won.gold
+			if won.id:
+				owned[won.id] = owned.get(won.id, 0) + 1
+				out.won.append(won.id)
+			else:
+				out.refunds += 1
+		if refill:
+			Prizes.refill(prizes, owned, random)
+	return out
+
+
+func _wanted(prizes: Array, owned: Dictionary, spread: float, want: Callable) -> int:
+	var best := -1
+	var score := 0.0
+	for i in prizes.size():
+		var p: Dictionary = prizes[i]
+		if not p.id or owned.get(p.id, 0) >= Prizes.upgrade(p.id).max:
+			continue
+		var chance := 1.0 - exp(-pow(Prizes.RADIUS[p.rarity] / spread, 2.0) / 2.0)
+		var worth: float = want.call(p.id) * chance
+		if worth > score:
+			score = worth
+			best = i
+	return best
 
 
 ## Options: mode, owned, dart, purse, sigma, house, classic, chase, route.

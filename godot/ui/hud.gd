@@ -4,8 +4,7 @@ extends Control
 
 const Upgrades := preload("res://game/upgrades.gd")
 
-signal buy_pressed(index: int)
-signal reroll_pressed
+signal pay_pressed
 signal dart_pressed(index: int)
 signal leave_pressed
 signal mute_pressed
@@ -53,6 +52,13 @@ var _streak: Label
 var _house: Label
 var _orders: VBoxContainer
 var _sum: HBoxContainer
+var _stall: HBoxContainer
+var _stall_text: Label
+var _pay: Button
+var _prize_box: PanelContainer
+var _prize_name: Label
+var _prize_line: Label
+var _prize_note: Label
 var _prompt: PanelContainer
 var _prompt_text: Label
 var _callouts: VBoxContainer
@@ -162,6 +168,38 @@ func _ready() -> void:
 	_sum.position = Vector2(0, 590)
 	_sum.size.x = 1280
 	add_child(_sum)
+
+	# The prize stall: darts in hand, and a button to pay for more.
+	_stall = HBoxContainer.new()
+	_stall.mouse_filter = MOUSE_FILTER_IGNORE
+	_stall.alignment = BoxContainer.ALIGNMENT_CENTER
+	_stall.add_theme_constant_override("separation", 10)
+	_stall.position = Vector2(340, 664)
+	_stall.size.x = 600
+	var count := _boxed(BRASS_DEEP, BRASS)
+	_stall_text = _text("", 16, GOLD)
+	count.add_child(_stall_text)
+	_stall.add_child(count)
+	_pay = _button("3 darts · 8 gold [B]", func(): pay_pressed.emit())
+	_stall.add_child(_pay)
+	add_child(_stall)
+	_stall.visible = false
+
+	_prize_box = _boxed(BRASS_DEEP, GOLD)
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = MOUSE_FILTER_IGNORE
+	_prize_box.add_child(rows)
+	_prize_name = _text("", 20, GOLD)
+	_prize_line = _text("", 14, TEXT)
+	_prize_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prize_line.custom_minimum_size.x = 420
+	_prize_note = _text("", 12, MUTED)
+	for label in [_prize_name, _prize_line, _prize_note]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rows.add_child(label)
+	_prize_box.position = Vector2(420, 545)
+	_prize_box.visible = false
+	add_child(_prize_box)
 
 	_prompt = _boxed(BRASS_DEEP, GOLD)
 	_prompt_text = _text("", 18, GOLD)
@@ -290,13 +328,36 @@ func show_sum(pieces: Array) -> void:
 		tween.tween_property(box, "modulate:a", 1.0, 0.1)
 
 
-## At the line the chalkboard takes over from the score box.
-func set_view(at_line: bool) -> void:
-	_scorebox.visible = not at_line
-	_visit.visible = at_line
-	_sum.visible = at_line
-	_heat_box.position = Vector2(10, 10 if at_line else 126)
-	_finish_box.visible = at_line
+## `at` is the line stood at: "darts", "prizes", or "" while walking. At the
+## dartboard the chalkboard takes over from the score box.
+func set_view(at: String) -> void:
+	var darts := at == "darts"
+	_scorebox.visible = at == ""
+	_visit.visible = darts
+	_finish_box.visible = darts
+	_sum.visible = darts
+	_heat_box.visible = at != "prizes"
+	_orders.visible = at != "prizes"
+	_heat_box.position = Vector2(10, 10 if darts else 126)
+	_stall.visible = at == "prizes"
+
+
+func show_stall(darts: int, can_pay: bool, closed: bool) -> void:
+	if closed:
+		_stall_text.text = "Closed while a game is on"
+	else:
+		_stall_text.text = "Prize darts: %d · a miss pays 2 gold" % darts
+	_pay.visible = not closed and darts == 0
+	_pay.disabled = not can_pay
+
+
+## The prize being aimed at, or {} for none.
+func show_prize(prize: Dictionary) -> void:
+	_prize_box.visible = not prize.is_empty()
+	if prize:
+		_prize_name.text = prize.name
+		_prize_line.text = prize.text
+		_prize_note.text = prize.note
 
 
 func set_muted(muted: bool) -> void:
@@ -337,31 +398,6 @@ func close_overlay() -> void:
 func show_screen(title: String, lines: Array, action: String) -> void:
 	var rows := _panel(PARCHMENT, title, lines, 1)
 	rows[0].add_child(_leave(action))
-
-
-func show_shop(gold: int, offers: Array, owned: Dictionary, reroll_cost: int, closed: bool) -> void:
-	var intro := "Closed while a game is on. Come back when it is won." if closed else "You have %d gold." % gold
-	var rows := _panel(FELT_GREEN, "Upgrades", [intro], 2)
-	for i in offers.size():
-		var u: Dictionary = offers[i]
-		var sold := u.is_empty()
-		var card := _card(Vector2(210, 270), func(): buy_pressed.emit(i))
-		var body: VBoxContainer = card.get_child(0)
-		if sold:
-			_card_line(body, "Sold", 22, WOOD_DARK)
-		else:
-			var ink := RED_INK if u.kind == "Score" else WOOD_DARK
-			_card_line(body, "%s [%d]" % [u.kind, i + 1], 13, ink)
-			_card_line(body, u.name, 20, ink)
-			_card_line(body, u.text, 15, ink)
-			_card_line(body, "Owned %d/%d" % [owned.get(u.id, 0), u.max], 13, ink)
-			_card_line(body, "%d gold" % u.cost, 16, BRASS)
-		card.disabled = closed or sold or gold < u.cost
-		rows[0].add_child(card)
-	var reroll := _button("Reroll %dg [R]" % reroll_cost, func(): reroll_pressed.emit())
-	reroll.disabled = closed or gold < reroll_cost
-	rows[1].add_child(reroll)
-	rows[1].add_child(_leave("Back"))
 
 
 func show_darts(gold: int, owned: Array, equipped: String, closed: bool) -> void:

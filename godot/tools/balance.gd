@@ -12,6 +12,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Orders := preload("res://game/orders.gd")
 const Heat := preload("res://game/heat.gd")
 const Sim := preload("res://tools/sim.gd")
+const Prizes := preload("res://game/prizes.gd")
 
 const SKILL := {"casual": 22.0, "average": 14.0, "good": 9.0}  # spread in millimetres
 ## Each route, the upgrades built for it and the sim's style of aiming for it.
@@ -147,44 +148,34 @@ func _single() -> void:
 	print("  darts: " + ", ".join(darts))
 
 
-## Buy what `prefer` rates highest among three offers, while the gold lasts.
-func _buy(state: Dictionary, prefer: Callable) -> void:
-	var rated := []
-	for u in Upgrades.roll_shop(state.owned, 3, sim.random):
-		rated.append([prefer.call(u), u])
-	rated.sort_custom(func(a, b): return a[0] > b[0])
-	for entry in rated:
-		var u: Dictionary = entry[1]
-		if state.gold >= u.cost:
-			state.gold -= u.cost
-			state.owned[u.id] = state.owned.get(u.id, 0) + 1
-
-
-func _shop(strategy: String, state: Dictionary) -> void:
-	var anything := func(_u): return sim.random()
-	var favour := func(kinds: Array) -> Callable:
-		return func(u): return float(u.kind in kinds) + sim.random() / 2.0
-	match strategy:
-		"buys anything": _buy(state, anything)
-		"board first": _buy(state, favour.call(["Board"]))
-		"combo first": _buy(state, favour.call(["Combo", "Score"]))
-		"dart first":
-			var price: int = Upgrades.DARTS.harpoon.price
-			if state.dart != "harpoon" and state.gold >= price:
-				state.gold -= price
-				state.dart = "harpoon"
-			_buy(state, anything)
+## Play the prize board, wanting what `prefer` rates highest.
+func _shop(strategy: String, state: Dictionary, sigma: float) -> void:
+	if strategy == "never shops":
+		return
+	var taste := {}
+	for u in Upgrades.UPGRADES:
+		var favoured: bool = strategy == "board first" and u.kind == "Board" \
+			or strategy == "combo first" and u.kind in ["Combo", "Score"]
+		taste[u.id] = (1.0 if favoured else 0.0) + 0.5 + sim.random() / 2.0
+	if strategy == "dart first":
+		var price: int = Upgrades.DARTS.harpoon.price
+		if state.dart != "harpoon" and state.gold >= price:
+			state.gold -= price
+			state.dart = "harpoon"
+	var visit := sim.visit_stall(state.prizes, state.owned, state.gold, state.dart, sigma,
+		func(id): return taste[id])
+	state.gold = visit.gold
 
 
 ## A whole run: random game types, earn gold, shop between games, until one is lost.
 func _run(strategy: String, sigma: float) -> Dictionary:
-	var state := {"owned": {}, "gold": 0, "dart": "house"}
+	var state := {"owned": {}, "gold": 0, "dart": "house", "prizes": Prizes.new_board({}, sim.random)}
 	var modes := Config.roll_modes(sim.random)
 	var house := Heat.roll_house_bonus(sim.random)
 	var reached := Config.STAGES.size()
 	for stage in Config.STAGES.size():
 		if stage:
-			_shop(strategy, state)
+			_shop(strategy, state, sigma)
 		var r := sim.play_game(stage, {"mode": modes[stage], "owned": state.owned, "dart": state.dart,
 			"purse": state.gold, "house": house, "sigma": sigma})
 		state.gold += r.gold
