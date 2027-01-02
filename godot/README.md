@@ -55,6 +55,8 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   (`game/drinks.gd`, `scene/bar.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at
   random each launch; C swaps them (`scene/cat.gd`).
+- V cycles four balloon designs (`scene/balloon.gd`): Glossy, Teardrop, Foil and
+  Circus.
 - H cycles four throwing hands (`scene/hand.gd`).
 - F cycles four fires (`scene/fireplace.gd`, starting on Living flame), G cycles four wall designs (`WALLS`
   in `scene/tavern.gd`). `previews/` shows them side by side. The choice is not

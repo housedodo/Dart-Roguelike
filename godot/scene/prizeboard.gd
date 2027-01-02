@@ -4,11 +4,14 @@ extends Node3D
 
 const Prizes := preload("res://game/prizes.gd")
 
+const Balloon := preload("res://scene/balloon.gd")
+
 const MM := 0.001
 const W := 380.0
 const H := 280.0
 const BALLOONS := ["c23526", "2f6fa8", "1c844c", "8a3f86", "e0a020", "d8508a"]
 
+var style := 0  # which of Balloon.STYLES hangs
 var _hung: Node3D
 var _materials := {}
 
@@ -48,7 +51,7 @@ func set_prizes(board: Array) -> void:
 			mark.font_size = 48
 			mark.pixel_size = 0.0003
 			mark.modulate = Color("f2c14e")
-			mark.position = (at + Vector3(0, 0, 17)) * MM
+			mark.position = (at + Vector3(0, 0, r * 1.8 + Balloon.LIFT + 3.0)) * MM
 			_hung.add_child(mark)
 			continue
 		match prize.rarity:
@@ -63,14 +66,9 @@ func set_prizes(board: Array) -> void:
 
 
 func _balloon(r: float, colour: String, at: Vector3) -> void:
-	var ball := SphereMesh.new()
-	ball.radius = r * MM
-	ball.height = r * 2.0 * MM
-	ball.radial_segments = 10
-	ball.rings = 5
-	_add(ball, colour, at + Vector3(0, 0, 10), _hung).scale.z = 0.75
-	_box(Vector3(r * 0.25, r * 0.28, r * 0.25), at + Vector3(0, -r * 1.07, 10), colour, _hung)
-	_box(Vector3(r * 0.25, r * 0.4, 2.0), at + Vector3(-r * 0.4, r * 0.35, 10 + r * 0.7), "f5e6c8", _hung)
+	var balloon := Balloon.create(style, r, Color(colour))
+	balloon.position = at * MM
+	_hung.add_child(balloon)
 
 
 func _disc(radius: float, depth: float, at: Vector3, colour: String) -> void:

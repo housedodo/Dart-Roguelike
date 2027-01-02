@@ -18,6 +18,7 @@ const Tin := preload("res://scene/tin.gd")
 const Booth := preload("res://scene/booth.gd")
 const Bar := preload("res://scene/bar.gd")
 const PrizeBoard := preload("res://scene/prizeboard.gd")
+const Balloon := preload("res://scene/balloon.gd")
 const Thrower := preload("res://game/thrower.gd")
 const Dartboard := preload("res://scene/dartboard.gd")
 const Dart := preload("res://scene/dart.gd")
@@ -701,6 +702,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.callout("Walls: " + tavern.next_walls(), "combo")
 		elif key == KEY_C:
 			hud.callout("Cat: " + pub.next_cat(), "combo")
+		elif key == KEY_V:
+			prize_board.style = (prize_board.style + 1) % Balloon.STYLES.size()
+			prize_board.set_prizes(prizes)
+			hud.callout("Balloons: " + Balloon.STYLES[prize_board.style], "combo")
 		elif key == KEY_H:
 			hud.callout("Hand: " + hand.next_hand(), "combo")
 		elif key == KEY_Q:
