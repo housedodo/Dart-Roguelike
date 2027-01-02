@@ -238,9 +238,9 @@ One thing at a time (501, game 4, average player, win rate 5.8% with nothing):
 Rum +34 (it brings Heat), Stout +23, Scrumpy +21, Heat +19, Hat Trick +12,
 Lucky Spot +10, Chalk +9, Spare Flights +9, Hot Streak +5.
 
-### Suggested change, not applied
+### 10% more darts, applied
 
-10% more darts, in `game/config.gd`:
+In `game/config.gd`:
 
 | Game    | as they are        | 10% more           |
 |---------|--------------------|--------------------|

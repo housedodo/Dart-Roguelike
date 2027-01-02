@@ -12,11 +12,11 @@ const STAGES := [
 ]
 
 const MODES := {
-	"301": {"title": "301", "start": 301, "darts": [21, 15, 12, 12, 9]},
-	"501": {"title": "501", "start": 501, "darts": [30, 24, 21, 18, 15]},
-	"701": {"title": "701", "start": 701, "darts": [36, 30, 27, 24, 21]},
+	"301": {"title": "301", "start": 301, "darts": [24, 18, 12, 12, 9]},
+	"501": {"title": "501", "start": 501, "darts": [33, 27, 24, 21, 18]},
+	"701": {"title": "701", "start": 701, "darts": [39, 33, 30, 27, 24]},
 	"cricket": {"title": "Cricket", "numbers": [20, 19, 18, 17, 16, 15, 25], "marks": 3,
-		"darts": [39, 33, 27, 24, 21]},
+		"darts": [42, 36, 30, 27, 24]},
 }
 
 ## Hand behaviour, in millimetres on the board and seconds of holding.

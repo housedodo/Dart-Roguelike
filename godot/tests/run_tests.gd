@@ -109,7 +109,7 @@ func test_nine_darter() -> void:
 		if last.visit_over and s.status == "playing":
 			Rules.end_visit(s)
 	check(s.status == "won", "nine-darter wins")
-	check(last.clear_gold == 6 + (18 - 9) / 2, "clear gold")
+	check(last.clear_gold == 6 + (21 - 9) / 2, "clear gold")
 	finished += 1
 
 
