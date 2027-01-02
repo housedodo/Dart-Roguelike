@@ -183,3 +183,37 @@ Picked by the average player: parts won per 100 runs and fitted at the end (%), 
 godot --headless --path godot --script res://tools/report.gd -- 5000
 godot --headless --path godot --script res://tools/balance.gd -- 400 1
 ```
+
+## 16 gold and smaller prizes
+
+A set of three darts now costs 16 gold, and the prizes are 20, 13 and 7 mm.
+5000 whole runs for each skill and buying style. The numbers are the average
+player's share of runs that win all five games. Target: 20 to 30%.
+
+| Buying style  | 9 prizes (4/3/2) | 6 prizes (3/1/2) |
+|---------------|------------------|------------------|
+| never shops   | 8.2              | 9.0              |
+| buys anything | 20.6             | 20.7             |
+| no drinks     | 29.8             | 27.5             |
+| informed      | 34.9             | 32.1             |
+
+The game uses 9 prizes. With 6, two of the six are rare, so an average player
+who aims well ends half of all runs with at least one rare part, against a
+third with 9.
+
+### Suggested changes, not applied
+
+- Rum starts Heat at x1.5 in place of x2 (`HEAD_START_HEAT` in
+  `game/drinks.gd`, and its menu text).
+- Spare Flights gives 2 extra darts in place of 3 (`game/upgrades.gd`).
+
+| Average player, all five   | buys anything | no drinks | informed |
+|----------------------------|---------------|-----------|----------|
+| 9 prizes, as now           | 20.6          | 29.8      | 34.9     |
+| 9 prizes, weaker rum       | 20.5          | 29.8      | 31.2     |
+| 9 prizes, weaker flights   | 20.3          | 28.1      | 33.7     |
+| 9 prizes, both             | 20.2          | 28.1      | 29.9     |
+| 6 prizes, both             | 19.5          | 24.3      | 26.3     |
+
+A good player still wins all five in 84 to 93% of runs with any of these. A
+casual player almost never does.
