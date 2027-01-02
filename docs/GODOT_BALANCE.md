@@ -248,3 +248,24 @@ In `game/config.gd`:
 | 501     | 30, 24, 21, 18, 15 | 33, 27, 24, 21, 18 |
 | 701     | 36, 30, 27, 24, 21 | 39, 33, 30, 27, 24 |
 | Cricket | 39, 33, 27, 24, 21 | 42, 36, 30, 27, 24 |
+
+## Dart parts
+
+The seven finished darts became parts. One part alone, 501 game 4, average
+player, win rate 20.9% with none: Harpoon Barb +9, Gull Feather +8, Bottle Glass
++7, Kraken +6, Captain's Gold +3, Corsair Hook 0 (gold only).
+
+2000 whole runs for each row, average player, share that wins all five. The
+simulated player buys at most one part before each visit to the prize board, and
+buys it ahead of prizes, which a person need not do.
+
+| Part prices            | buys anything | no drinks | informed |
+|------------------------|---------------|-----------|----------|
+| as they are (15 to 35) | 17.6          | 15.6      | 19.5     |
+| half (8 to 18)         | 24.9          | 30.7      | 34.7     |
+| informed, buys no part |               |           | 33.0     |
+
+### Suggested change, not applied
+
+Halve the prices in `Upgrades.PARTS`: Harpoon 18, Corsair 8, Bottle Glass 12,
+Captain's Gold 18, Gull Feather 10, Kraken 15.
