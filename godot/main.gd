@@ -426,6 +426,12 @@ func at_prizes() -> bool:
 	return view == "line" and spot == "prizes"
 
 
+## At the prize board, before the button is held: nothing shakes, and the mouse
+## pointer picks out each prize so it can be read.
+func browsing() -> bool:
+	return at_prizes() and menu == "" and not thrower.holding
+
+
 ## Three more darts for the prize board.
 func pay_for_darts() -> void:
 	if not at_prizes() or menu != "" or started() or prize_darts > 0 or gold < Prizes.PRICE \
@@ -624,7 +630,7 @@ func _process(delta: float) -> void:
 	if village.visible:
 		village.animate(_time)
 	hand.visible = view == "line"
-	hand.update(delta, thrower.aim, thrower.wobble, thrower.holding,
+	hand.update(delta, thrower.aim, Vector2.ZERO if browsing() else thrower.wobble, thrower.holding,
 		prize_darts > 0 if spot == "prizes" else state.darts_left > 0)
 	var under := Prizes.peg_at(prizes, thrower.aim.x, thrower.aim.y) if at_prizes() and menu == "" else -1
 	hud.show_prize(_prize_text(under))
@@ -639,12 +645,12 @@ func _process(delta: float) -> void:
 
 
 ## At the line the crosshair is the aim, so the mouse pointer only shows in a
-## menu or over a button.
+## menu, over a button, or while browsing the prizes.
 func _show_pointer() -> void:
 	if view != "line" and view != "going":
 		return
 	var wanted := Input.MOUSE_MODE_HIDDEN
-	if menu != "" or get_viewport().gui_get_hovered_control() is BaseButton:
+	if menu != "" or browsing() or get_viewport().gui_get_hovered_control() is BaseButton:
 		wanted = Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != wanted:
 		Input.mouse_mode = wanted
@@ -994,7 +1000,7 @@ func to_screen(mm: Vector2) -> Vector2:
 
 
 func _draw_reticle() -> void:
-	if not can_throw():
+	if not can_throw() or browsing():
 		return
 	var at := to_screen(thrower.aim + thrower.wobble)
 	var colour: Color = Hud.DANGER if thrower.tired() else Hud.GOLD if thrower.focused() else Hud.TEXT
