@@ -246,6 +246,14 @@ func test_finish_hints() -> void:
 	for b in Checkout.suggest(s):
 		last = Rules.throw_dart(s, bed(b.number, b.ring))
 	check(not last.is_empty() and not last.bust and s.status == "won", "hint finishes with combos")
+	var hot := hot_stage({"mode": "701"})
+	hot.heat = 4.0
+	hot.score = 400
+	check(Checkout.suggest(hot).is_empty(), "the simulator still stops at 170")
+	var total := 0
+	for row in Checkout.plan(hot, Checkout.suggest(hot, 3, 100000)):
+		total += row.points
+	check(total == 400, "heat finishes from past 170, and the plan adds up")
 	finished += 1
 
 

@@ -19,6 +19,8 @@ const BACKBOARD_Z := -0.044
 
 var _geometry := {}
 var _spot: Node3D
+var _target: Node3D
+var _mark := StandardMaterial3D.new()
 var _glow := StandardMaterial3D.new()
 var _clock := 0.0
 
@@ -29,41 +31,57 @@ func _init() -> void:
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# White: the next dart of the finish.
+	_mark.albedo_color = Color("ffffff")
+	_mark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mark.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 
 func _process(delta: float) -> void:
 	_clock += delta
 	_glow.albedo_color.a = 0.65 + 0.35 * absf(sin(_clock * 6.0))
+	_mark.albedo_color.a = 0.25 + 0.4 * absf(sin(_clock * 3.0))
 
 
 ## Light up one bed, or none.
 func set_flash(bed: Dictionary) -> void:
-	for child in _spot.get_children():
-		_spot.remove_child(child)
+	_light(_spot, _glow, bed, 0.0)
+
+
+## Mark the bed to throw at next, or none.
+func set_target(bed: Dictionary) -> void:
+	_light(_target, _mark, bed, 0.6)
+
+
+func _light(node: Node3D, material: Material, bed: Dictionary, lift: float) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
 		child.queue_free()
 	if bed.is_empty():
 		return
 	var g := _geometry
 	if bed.ring == "bull":
-		_glow_slice(0.0, g.bull, 0.0, TAU, BULL + 3.0)
+		_glow_slice(0.0, g.bull, 0.0, TAU, BULL + 3.0 + lift, node, material)
 		return
 	if bed.ring == "outer_bull":
-		_glow_slice(g.bull, g.outer_bull, 0.0, TAU, BULL)
+		_glow_slice(g.bull, g.outer_bull, 0.0, TAU, BULL + lift, node, material)
 		return
 	var start: float = PI / 2.0 - Board.SECTORS.find(bed.number) * STEP - STEP / 2.0
 	match bed.ring:
 		"treble":
-			_glow_slice(g.treble_in, g.treble_out, start, STEP, SPECIAL)
+			_glow_slice(g.treble_in, g.treble_out, start, STEP, SPECIAL + lift, node, material)
 		"double":
-			_glow_slice(g.double_in, g.double_out, start, STEP, SPECIAL)
+			_glow_slice(g.double_in, g.double_out, start, STEP, SPECIAL + lift, node, material)
 		_:
-			_glow_slice(g.outer_bull, g.treble_in, start, STEP, SINGLE)
-			_glow_slice(g.treble_out, g.double_in, start, STEP, SINGLE)
+			_glow_slice(g.outer_bull, g.treble_in, start, STEP, SINGLE + lift, node, material)
+			_glow_slice(g.treble_out, g.double_in, start, STEP, SINGLE + lift, node, material)
 
 
 ## A flat piece of ring just in front of the tiles. Angles run anticlockwise
 ## from 3 o'clock.
-func _glow_slice(inner: float, outer: float, start: float, arc: float, height: float) -> void:
+func _glow_slice(inner: float, outer: float, start: float, arc: float, height: float,
+		node: Node3D, material: Material) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var steps := maxi(6, ceili(arc / TAU * 24.0))
@@ -75,9 +93,9 @@ func _glow_slice(inner: float, outer: float, start: float, arc: float, height: f
 			st.add_vertex((point + Vector3(0.0, 0.0, z)) * MM)
 	var instance := MeshInstance3D.new()
 	instance.mesh = st.commit()
-	instance.material_override = _glow
+	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_spot.add_child(instance)
+	node.add_child(instance)
 
 
 func set_geometry(g: Dictionary) -> void:
@@ -87,6 +105,8 @@ func set_geometry(g: Dictionary) -> void:
 		child.queue_free()
 	_spot = Node3D.new()
 	add_child(_spot)
+	_target = Node3D.new()
+	add_child(_target)
 	var s: float = g.double_out / 170.0
 	var cream := _material(Color("e4cf9c"))
 	var black := _material(Color("1d1714"))

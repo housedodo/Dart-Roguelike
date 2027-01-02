@@ -29,12 +29,52 @@ static func _beds() -> Array:
 	return _all_beds
 
 
+## The beds of a finish with what each dart will score and why, for the screen.
+static func plan(state: Dictionary, beds: Array) -> Array:
+	var copy := state.duplicate(true)
+	copy.rng = func(): return 0.0  # the spots it rolls are thrown away
+	var rows := []
+	for bed in beds:
+		var thrown := Rules.throw_dart(copy, bed)
+		copy.flash = {}
+		rows.append({"number": bed.number, "ring": bed.ring, "mult": bed.mult,
+			"name": bed_name(bed), "points": thrown.points, "how": _working(bed, thrown)})
+	return rows
+
+
+static func bed_name(bed: Dictionary) -> String:
+	match bed.ring:
+		"bull": return "Bull"
+		"outer_bull": return "Outer bull"
+	return "%s %d" % [String(bed.ring).capitalize(), bed.number]
+
+
+## "(60+5) x1.5 heat", or nothing when the dart just scores its bed.
+static func _working(bed: Dictionary, thrown: Dictionary) -> String:
+	if thrown.chalked:
+		return "no bonus: it would bust"
+	var parts: Dictionary = thrown.parts
+	if parts.is_empty():
+		return ""
+	var flat := 0
+	for entry in parts.flats:
+		flat += entry[1]
+	var text := "(%d+%d)" % [bed.value, flat] if flat else str(bed.value)
+	if parts.bonus > 1.0:
+		text += " x%s bonus" % String.num(parts.bonus, 2)
+	if parts.heat > 1.0:
+		text += " x%s heat" % String.num(parts.heat, 2)
+	if parts.flash > 1:
+		text += " x%d spot" % parts.flash
+	return "" if text == str(bed.value) else text
+
+
 ## The easiest list of beds that finishes with the darts in hand, or []. Heat
 ## and streaks are carried through the search; a spot that is not lit yet
-## cannot be known.
-static func suggest(state: Dictionary, max_darts: int = 3) -> Array:
+## cannot be known. Scores above `highest` are not searched.
+static func suggest(state: Dictionary, max_darts: int = 3, highest: int = 170) -> Array:
 	var in_hand := mini(mini(max_darts, 3 - state.visit.size()), state.darts_left)
-	if state.cricket or in_hand <= 0 or state.score > 170:
+	if state.cricket or in_hand <= 0 or state.score > highest:
 		return []
 	var m: Dictionary = state.mods
 	var run: int = (state.streak.count + 3) / Heat.STREAK_EVERY * (Heat.STREAK_BONUS + m.underdog)
@@ -46,6 +86,10 @@ static func suggest(state: Dictionary, max_darts: int = 3) -> Array:
 		"path": [], "before": state.visit.map(func(d): return d.hit),
 		"best": [], "best_cost": 1000000,
 	}
+	# Further off than every dart at its very best could reach.
+	var best_dart: float = (60 + search.flats) * m.cap * Heat.MAX
+	if state.score > best_dart * (in_hand + (Heat.FLASH_MULT - 1 if state.flash else 0)):
+		return []
 	_search(search, {
 		"dart": state.visit.size(), "last": state.last_number, "hot": state.hot, "heat": state.heat,
 		"streak": state.streak, "before": search.before, "left": state.score, "spot": state.flash,

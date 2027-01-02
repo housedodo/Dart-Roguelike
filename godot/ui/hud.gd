@@ -43,6 +43,9 @@ var _perks: VBoxContainer
 var _visit: HBoxContainer
 var _finish: Label
 var _finish_box: PanelContainer
+var _win: PanelContainer
+var _win_rows: VBoxContainer
+var _win_wanted := false
 var _mute: Button
 var _heat_box: PanelContainer
 var _heat: Label
@@ -126,10 +129,20 @@ func _ready() -> void:
 	dock.add_child(_button("New run [N]", func(): restart_pressed.emit()))
 
 	_finish_box = _boxed(WOOD_DARK, BRASS_DEEP)
-	_finish = _text("", 13, MUTED)
+	_finish = _text("Hold to aim, release to throw", 13, MUTED)
 	_finish_box.add_child(_finish)
 	_finish_box.position = Vector2(10, 634)
 	add_child(_finish_box)
+
+	_win = _boxed(BRASS_DEEP, GOLD)
+	_win.position = Vector2(10, 98)
+	_win.custom_minimum_size.x = 250
+	_win_rows = VBoxContainer.new()
+	_win_rows.mouse_filter = MOUSE_FILTER_IGNORE
+	_win_rows.add_theme_constant_override("separation", 2)
+	_win.add_child(_win_rows)
+	_win.visible = false
+	add_child(_win)
 
 	_heat_box = _boxed(BRASS_DEEP, BRASS)
 	_heat_box.custom_minimum_size.x = 190
@@ -232,7 +245,7 @@ func render(data: Dictionary) -> void:
 	_score.add_theme_font_size_override("font_size", 30 if data.score.ends_with("marks") else 44)
 	_darts.text = data.darts
 	_gold.text = "%d gold" % data.gold
-	_finish.text = data.hint
+	show_finish(data.finish)
 	_show_heat(data.heat, data.streak, data.house)
 	_show_orders(data.orders)
 
@@ -267,8 +280,49 @@ func render(data: Dictionary) -> void:
 		_visit.add_child(chip)
 
 
-func set_hint(text: String) -> void:
-	_finish.text = text
+## What wins the game from here. `info`: darts (left this turn, 0 hides the
+## panel), left, plan (from Checkout.plan), pending, cricket (marks still
+## needed, empty otherwise), double_out, master and heat.
+func show_finish(info: Dictionary) -> void:
+	for child in _win_rows.get_children():
+		_win_rows.remove_child(child)
+		child.queue_free()
+	_win_wanted = info.darts > 0
+	_win.visible = _win_wanted and _finish_box.visible
+	if not _win_wanted:
+		return
+	var darts := "%d dart%s" % [info.darts, "" if info.darts == 1 else "s"]
+	var last := "" if not info.double_out \
+		else "Last dart: a double%s." % (" or treble" if info.master else "")
+	if info.cricket:
+		_win_line("TO WIN, HIT", 16, GOLD)
+		for number in info.cricket:
+			var marks: int = info.cricket[number]
+			if marks > 0:
+				_win_line("%s  x%d" % ["Bull" if number == 25 else str(number), marks], 18, TEXT)
+		_win_line("Double counts 2, treble 3." + (" Heat adds 1." if info.heat >= 2.0 else ""), 12, MUTED)
+	elif info.plan:
+		_win_line("TO WIN: %d LEFT" % info.left, 16, GOLD)
+		for i in info.plan.size():
+			var row: Dictionary = info.plan[i]
+			_win_line("%d. %s  = %d" % [i + 1, row.name, row.points], 19 if i == 0 else 16,
+				TEXT if i == 0 else MUTED)
+			if row.how:
+				_win_line("    " + row.how, 12, MUTED)
+		_win_line("White on the board: throw there.", 12, MUTED)
+	elif info.pending:
+		_win_line("TO WIN: %d LEFT" % info.left, 16, GOLD)
+		_win_line("Working it out...", 13, MUTED)
+	else:
+		_win_line("%d LEFT" % info.left, 16, GOLD)
+		_win_line("No finish with %s." % darts, 13, TEXT)
+		_win_line("Score what you can.", 13, MUTED)
+		if last:
+			_win_line(last, 12, MUTED)
+
+
+func _win_line(text: String, size: int, colour: Color) -> void:
+	_win_rows.add_child(_text(text, size, colour))
 
 
 func _show_heat(heat: float, streak: Dictionary, house: int) -> void:
@@ -345,6 +399,7 @@ func set_view(at: String) -> void:
 	_scorebox.visible = at == ""
 	_visit.visible = darts
 	_finish_box.visible = darts
+	_win.visible = darts and _win_wanted
 	_sum.visible = darts
 	_heat_box.visible = at != "prizes"
 	_orders.visible = at != "prizes"

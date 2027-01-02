@@ -43,6 +43,9 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   (`scene/booth.gd`).
 - Upgrades are parts of the dart: one tip, barrel, shaft and flight and three
   charms, with swap or keep (`game/loadout.gd`).
+- A "to win" panel at the line: the beds to hit, what each will score with
+  bonuses and Heat, and a white mark on the first. It looks past 170. The mouse
+  pointer is hidden there.
 - Six drinks, each poured from its tap, bottle or the coffee machine
   (`game/drinks.gd`, `scene/bar.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at

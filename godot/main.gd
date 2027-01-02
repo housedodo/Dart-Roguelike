@@ -53,7 +53,7 @@ var stage_index := 0
 var modes := []                # the type of each of the five games
 var house := 0                 # tonight's flat bonus on every dart
 var orders := []               # this game's gold orders
-var hint := []                 # the finish on offer, as bed labels
+var hint := []                 # the finish on offer, from Checkout.plan
 var _hint_wanted := 0
 var _hint_tasks := {}          # request number -> worker task
 var owned := {}
@@ -308,7 +308,8 @@ func _find_hint() -> void:
 	var wanted := _hint_wanted
 	var snapshot := state.duplicate(true)
 	_hint_tasks[wanted] = WorkerThreadPool.add_task(func():
-		var found := Checkout.suggest(snapshot).map(func(b): return b.label)
+		# Heat puts finishes far past 170 in reach, so search as far as it goes.
+		var found := Checkout.plan(snapshot, Checkout.suggest(snapshot, 3, 100000))
 		_hint_found.call_deferred(wanted, found))
 
 
@@ -318,11 +319,23 @@ func _hint_found(wanted: int, found: Array) -> void:
 		_hint_tasks.erase(wanted)
 	if wanted == _hint_wanted:  # otherwise another dart has gone since
 		hint = found
-		hud.set_hint(_hint_text())
+		_show_finish()
 
 
-func _hint_text() -> String:
-	return "Finish: " + " ".join(hint) if hint else "Hold to aim, release to throw"
+func _finish_info() -> Dictionary:
+	var playing: bool = state.status == "playing" and not _after.is_valid()
+	return {
+		"darts": mini(3 - state.visit.size(), state.darts_left) if playing else 0,
+		"left": state.score, "plan": hint, "pending": _hint_tasks.has(_hint_wanted),
+		"cricket": state.cricket, "double_out": state.double_out,
+		"master": state.mods.master_out, "heat": state.heat,
+	}
+
+
+func _show_finish() -> void:
+	var info := _finish_info()
+	hud.show_finish(info)
+	board.set_target(hint[0] if hint and info.darts > 0 else {})
 
 
 func _exit_tree() -> void:
@@ -353,10 +366,11 @@ func refresh() -> void:
 		"stage": "%d/%d %s" % [stage_index + 1, Config.STAGES.size(), stage.name],
 		"score": "%d marks" % state.score if cricket else str(state.score),
 		"darts": "%d darts - %s" % [state.darts_left, rule],
-		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "hint": _hint_text(),
+		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "finish": _finish_info(),
 		"heat": state.heat, "streak": state.streak, "house": state.house, "orders": state.orders,
 	})
 	_show_view()
+	_show_finish()
 	hud.set_muted(sfx.muted)
 	var thrown: int = state.budget - state.darts_left
 	var turn := maxi(1, ceili(thrown / 3.0) + (0 if state.visit.size() else 1))
@@ -599,6 +613,19 @@ func _process(delta: float) -> void:
 			_after = Callable()
 			next.call()
 	_reticle.queue_redraw()
+	_show_pointer()
+
+
+## At the line the crosshair is the aim, so the mouse pointer only shows in a
+## menu or over a button.
+func _show_pointer() -> void:
+	if view != "line" and view != "going":
+		return
+	var wanted := Input.MOUSE_MODE_HIDDEN
+	if menu != "" or get_viewport().gui_get_hovered_control() is BaseButton:
+		wanted = Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != wanted:
+		Input.mouse_mode = wanted
 
 
 func _unhandled_input(event: InputEvent) -> void:
