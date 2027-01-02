@@ -97,19 +97,19 @@ const UPGRADES := [
 const PART_SLOTS := ["tip", "barrel", "flight"]
 const PARTS := {
 	"plainTip": {"slot": "tip", "name": "Plain Point", "price": 0, "text": "An honest point.", "mods": {}},
-	"harpoon": {"slot": "tip", "name": "Harpoon Barb", "price": 35,
+	"harpoon": {"slot": "tip", "name": "Harpoon Barb", "price": 18,
 		"text": "Darts within 3mm of the double ring are pulled in.", "mods": {"double_magnet": 3.0}},
-	"corsair": {"slot": "tip", "name": "Corsair Hook", "price": 15,
+	"corsair": {"slot": "tip", "name": "Corsair Hook", "price": 8,
 		"text": "Trebles and doubles pay +2 gold.", "mods": {"plunder": 2}},
 	"plainBarrel": {"slot": "barrel", "name": "Brass Barrel", "price": 0, "text": "Plain brass.", "mods": {}},
-	"bottle": {"slot": "barrel", "name": "Bottle Glass", "price": 25,
+	"bottle": {"slot": "barrel", "name": "Bottle Glass", "price": 12,
 		"text": "Every dart scores +15%, but spreads 15% more.", "mods": {"all_bonus": 0.15, "scatter": 0.15}},
-	"captain": {"slot": "barrel", "name": "Captain’s Gold", "price": 35,
+	"captain": {"slot": "barrel", "name": "Captain’s Gold", "price": 18,
 		"text": "Trebles +10%. The bonus limit rises from x1.5 to x1.75.", "mods": {"royal": 0.1, "cap": 0.25}},
 	"plainFlight": {"slot": "flight", "name": "Red Flight", "price": 0, "text": "It flies straight enough.", "mods": {}},
-	"gull": {"slot": "flight", "name": "Gull Feather", "price": 20,
+	"gull": {"slot": "flight", "name": "Gull Feather", "price": 10,
 		"text": "Each dart of a turn wobbles 15% less than the one before.", "mods": {"tailwind": 0.15}},
-	"kraken": {"slot": "flight", "name": "Kraken", "price": 30,
+	"kraken": {"slot": "flight", "name": "Kraken", "price": 15,
 		"text": "Next-door numbers count as the same number, and score +5.", "mods": {"tentacles": true}},
 }
 ## What the house lends you, slot by slot.

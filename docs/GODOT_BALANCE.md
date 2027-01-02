@@ -265,7 +265,7 @@ buys it ahead of prizes, which a person need not do.
 | half (8 to 18)         | 24.9          | 30.7      | 34.7     |
 | informed, buys no part |               |           | 33.0     |
 
-### Suggested change, not applied
+### Half prices, applied
 
-Halve the prices in `Upgrades.PARTS`: Harpoon 18, Corsair 8, Bottle Glass 12,
+`Upgrades.PARTS` now asks: Harpoon 18, Corsair 8, Bottle Glass 12,
 Captain's Gold 18, Gull Feather 10, Kraken 15.
