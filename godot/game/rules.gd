@@ -53,6 +53,7 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 		"hot": 0,              # trebles, doubles and bulls in a row
 		"hat_tricks": 0,
 		"purse": purse,        # gold held, for Heavy Purse
+		"gold_owed": 0.0,      # the part of a gold bonus not yet a whole coin
 		"visit_purse": purse,  # frozen for the turn, so finish hints stay exact
 		"heat": Drinks.HEAD_START_HEAT if drink == "rum" else 1.0,
 		"streak": {"number": -1, "count": 0, "slipped": false},
@@ -318,7 +319,10 @@ static func throw_dart(state: Dictionary, hit: Dictionary) -> Dictionary:
 	var earned := hit_gold
 	for award in result.awards + result.orders:
 		earned += award.gold
-	result.gold = roundi(earned * (1.0 + state.mods.gold_bonus))
+	# A dart earns a coin or two, so a bonus is saved up until it makes one.
+	var owed: float = earned * (1.0 + state.mods.gold_bonus) + state.gold_owed
+	result.gold = floori(owed + 0.001)
+	state.gold_owed = owed - result.gold
 
 	state.purse += result.gold
 	state.darts_left = maxi(0, state.darts_left)

@@ -25,7 +25,7 @@ func _initialize() -> void:
 		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
-		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_finish_hints,
+		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_finish_hints,
 		test_hat_trick_limit,
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
@@ -87,6 +87,17 @@ func repeat(b: Array, times: int) -> Array:
 
 func labels(state: Dictionary) -> Array:
 	return Checkout.suggest(state).map(func(b): return b.label)
+
+
+func test_gold_bonus_adds_up() -> void:
+	var paid := func(build: Dictionary) -> int:
+		var state := plain(0, {}, {"build": build, "orders": []})
+		play(state, repeat([20, "double"], 3))
+		play_turns(state, [])
+		return state.purse
+	var without: int = paid.call({})
+	check(without > 0 and paid.call({"tip": "nail"}) > without, "Lucky Nail pays")
+	check(paid.call({"flight": "parrot"}) > without, "Parrot pays")
 
 
 func test_beds() -> void:
