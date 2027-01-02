@@ -4,7 +4,7 @@ extends RefCounted
 const DRINKS := {
 	"ale": {"name": "Harbour Ale", "price": 8, "colour": "c8862a",
 		"text": "Wobble 20% less, random spread 10% more."},
-	"rum": {"name": "Spiced Rum", "price": 12, "colour": "8a2f1a", "text": "Heat starts at x2."},
+	"rum": {"name": "Spiced Rum", "price": 12, "colour": "8a2f1a", "text": "Heat starts at x1.5."},
 	"coffee": {"name": "Black Coffee", "price": 10, "colour": "2a160c", "text": "Full focus lasts 2 seconds longer."},
 	"stout": {"name": "Dockside Stout", "price": 12, "colour": "3a2216", "text": "Heat does not cool between turns."},
 	"scrumpy": {"name": "Scrumpy", "price": 12, "colour": "d8b23a",
@@ -12,7 +12,7 @@ const DRINKS := {
 	"port": {"name": "Landlord’s Port", "price": 10, "colour": "6a1030", "text": "Gold orders pay double."},
 }
 
-const HEAD_START_HEAT := 2.0  # Spiced Rum
+const HEAD_START_HEAT := 1.5  # Spiced Rum
 
 
 ## Change the hand for a drink; the rest of each effect is in the rules.

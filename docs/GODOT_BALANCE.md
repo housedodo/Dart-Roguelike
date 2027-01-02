@@ -201,7 +201,7 @@ The game uses 9 prizes. With 6, two of the six are rare, so an average player
 who aims well ends half of all runs with at least one rare part, against a
 third with 9.
 
-### Suggested changes, not applied
+### Two more changes, applied
 
 - Rum starts Heat at x1.5 in place of x2 (`HEAD_START_HEAT` in
   `game/drinks.gd`, and its menu text).
@@ -209,10 +209,10 @@ third with 9.
 
 | Average player, all five   | buys anything | no drinks | informed |
 |----------------------------|---------------|-----------|----------|
-| 9 prizes, as now           | 20.6          | 29.8      | 34.9     |
+| 9 prizes, before these     | 20.6          | 29.8      | 34.9     |
 | 9 prizes, weaker rum       | 20.5          | 29.8      | 31.2     |
 | 9 prizes, weaker flights   | 20.3          | 28.1      | 33.7     |
-| 9 prizes, both             | 20.2          | 28.1      | 29.9     |
+| 9 prizes, both (the game)  | 20.2          | 28.1      | 29.9     |
 | 6 prizes, both             | 19.5          | 24.3      | 26.3     |
 
 A good player still wins all five in 84 to 93% of runs with any of these. A

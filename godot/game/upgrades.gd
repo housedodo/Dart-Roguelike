@@ -34,7 +34,7 @@ const UPGRADES := [
 		"text": "Each stage starts 30 points lower.", "mods": {"head_start": 30}},
 	# Safety and economy
 	{"id": "spareDarts", "name": "Spare Flights", "cost": 24, "max": 2, "kind": "Rules",
-		"text": "+3 darts every stage.", "mods": {"extra_darts": 3}},
+		"text": "+2 darts every stage.", "mods": {"extra_darts": 2}},
 	{"id": "softLanding", "name": "Barkeep’s Mercy", "cost": 14, "max": 1, "kind": "Rules",
 		"text": "First bust each stage costs no darts.", "mods": {"mercy": 1}},
 	{"id": "masterKey", "name": "Master Key", "cost": 20, "max": 1, "kind": "Rules",

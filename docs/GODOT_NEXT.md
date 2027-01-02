@@ -62,7 +62,7 @@ active drink on screen and stand the glass on the shelf.
 | Drink | Gold | Effect |
 |---|---|---|
 | Harbour Ale | 8 | Wobble 20% less, random spread 10% more |
-| Spiced Rum | 12 | Heat starts at x2 |
+| Spiced Rum | 12 | Heat starts at x1.5 |
 | Black Coffee | 10 | Full focus lasts 2 seconds longer |
 | Dockside Stout | 12 | Heat does not cool between turns |
 | Scrumpy | 12 | The spot also lights for the second dart of a turn |

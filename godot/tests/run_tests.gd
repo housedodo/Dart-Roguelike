@@ -461,7 +461,7 @@ func test_drinks() -> void:
 	var ale := Rules.hand_mods(hot_stage({"drink": "ale"}))
 	check(is_equal_approx(ale.sway, 0.8) and is_equal_approx(ale.scatter, 1.1), "ale")
 	var rum := hot_stage({"drink": "rum", "mode": "701"})
-	check(rum.heat == 2.0 and play_turns(rum, [[19, "single"]])[0].points == 38, "rum")
+	check(rum.heat == 1.5 and play_turns(rum, [[19, "single"]])[0].points == 28, "rum")
 	check(Rules.hand_mods(hot_stage({"drink": "coffee"})).hold_time == 2.0, "coffee")
 	var stout := hot_stage({"drink": "stout"})
 	stout.heat = 3.0
