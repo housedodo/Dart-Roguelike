@@ -17,6 +17,7 @@ const ALE := Color("c88a28")
 const FOAM := Color("f2ead0")
 const EYE := Color("140c0a")
 const Cat := preload("res://scene/cat.gd")
+const Leftovers := preload("res://scene/leftovers.gd")
 const CAT_AT := Vector3(-2.08, 1.115, 4.26)  # on the bar
 const CAT_FACING := 0.95
 
@@ -30,6 +31,7 @@ var _barkeep := {}
 var _regulars: Array[Dictionary] = []
 var _ribs: Node3D
 var cat: Cat
+var _leftovers: Leftovers
 var _hand: Node3D
 var _hearts: Array[Node3D] = []
 var _now := 0.0
@@ -50,6 +52,11 @@ func _ready() -> void:
 	for person in _regulars + ([_barkeep] if _barkeep else []):
 		moving.append(person.root)
 	Merge.merge(self, moving)
+	# On the bar and on the table; made after merging, as the smoke moves.
+	_leftovers = Leftovers.new()
+	add_child(_leftovers)
+	_leftovers.lay(1.115, Vector2(-1.95, 2.02), Vector2(-1.98, 1.84), 0.5)
+	_leftovers.lay(0.77, Vector2(0.93, 4.17), Vector2(1.38, 4.2), -2.4)
 	# The cat and the hand are made after merging, as they move.
 	cat = Cat.new()
 	cat.position = CAT_AT
@@ -381,6 +388,7 @@ func animate(t: float, player: Vector3) -> void:
 		regular.body.scale.y = 1.0 + sin(t * 1.7 + i) * 0.008
 	_ribs.scale.y = 1.0 + sin(t * 1.8) * 0.06
 	_animate_petting(delta)
+	_leftovers.animate(t)
 	var now := Time.get_time_dict_from_system()
 	var minutes: float = now.minute + now.second / 60.0
 	# Clockwise, seen from the room (the clock faces -z).
