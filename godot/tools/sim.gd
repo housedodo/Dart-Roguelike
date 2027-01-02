@@ -186,7 +186,8 @@ const INFORMED := {"heat": 19.3, "hatTrick": 11.9, "spot": 10.1, "chalk": 9.2, "
 	"heavyPurse": 3.8, "brassTreble": 3.0, "heavyBarrel": 2.8, "steady": 2.5, "hotHand": 2.3, "bigBoard": 2.3,
 	"wideDouble": 1.7, "masterKey": 1.7, "neighbourly": 1.4, "scenic": 1.4}
 ## The same for dart parts, best first.
-const INFORMED_PARTS := ["harpoon", "bottle", "gull", "captain", "kraken"]
+const INFORMED_PARTS := ["harpoon", "lodestone", "bottle", "gull", "swallow", "tungsten", "anchor",
+	"captain", "kraken", "needle", "albatross", "silver", "raven", "knurled", "chisel"]
 const INFORMED_DRINKS := ["rum", "stout", "scrumpy", "ale"]  # best first
 
 
@@ -212,10 +213,13 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 				out.gold_after_first = state.gold
 			# One part for an empty slot each time, before the prize board.
 			if strategy != "no parts":
-				var wanted: Array = INFORMED_PARTS
+				# What the wall shows, three to a row; the simulator never rerolls.
+				var shown := []
+				for slot in Upgrades.PART_SLOTS:
+					shown.append_array(Upgrades.roll_parts(slot, [], [], random))
+				var wanted: Array = INFORMED_PARTS.filter(func(id): return id in shown)
 				if strategy == "buys anything":
-					var all: Array = Upgrades.PARTS.keys().filter(func(id): return Upgrades.PARTS[id].price > 0)
-					wanted = [all[int(random() * all.size())]]
+					wanted = [shown[int(random() * shown.size())]]
 				for id in wanted:
 					var part: Dictionary = Upgrades.PARTS[id]
 					if not state.build.has(part.slot) and state.gold >= part.price:

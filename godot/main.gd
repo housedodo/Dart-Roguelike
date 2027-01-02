@@ -77,6 +77,7 @@ var offered := ""               # a won part waiting for "swap or keep"
 var drink := ""                 # what is in the glass for this game
 var parts_owned := []          # bought dart parts
 var build := {}                # slot -> the bought part fitted in it
+var offers := {}               # slot -> the three part ids on the wall
 var _preview: SubViewport      # the dart as built, for the dart wall
 var stuck: Array[Node3D] = []  # darts in the board this visit
 var prize_stuck: Array[Node3D] = []
@@ -121,6 +122,8 @@ func _ready() -> void:
 	hud.swap_pressed.connect(swap_part)
 	hud.drink_pressed.connect(buy_drink)
 	hud.dart_pressed.connect(pick_dart)
+	hud.reroll_pressed.connect(reroll_parts)
+	hud.cycle_pressed.connect(cycle_part)
 	hud.leave_pressed.connect(leave_menu)
 	hud.mute_pressed.connect(toggle_mute)
 	hud.restart_pressed.connect(new_run)
@@ -273,6 +276,8 @@ func new_run() -> void:
 	spot = "darts"
 	parts_owned = []
 	build = {}
+	offers = {}
+	_roll_offers()
 	view = "roam"
 	blend = 0.0
 	player.reset()
@@ -401,7 +406,7 @@ func refresh() -> void:
 		state.darts_left, state.double_out, state.cricket)
 	match menu:
 		"darts":
-			hud.show_darts(gold, parts_owned, build, started())
+			hud.show_darts(gold, parts_owned, build, offers, started())
 		"bar":
 			if bar_blend >= 1.0:  # the words go up once the eye is on the board
 				var corners: Array = bar.board_corners().map(camera.unproject_position)
@@ -692,6 +697,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				buy_drink(key - KEY_1)
 			elif menu == "darts" and key >= KEY_1 and key <= KEY_9:
 				pick_dart(key - KEY_1)
+			elif menu == "darts" and key in [KEY_Z, KEY_X, KEY_C]:
+				reroll_parts([KEY_Z, KEY_X, KEY_C].find(key))
 		elif key == KEY_E:
 			interact()
 		elif key == KEY_B:
@@ -726,23 +733,54 @@ func can_throw() -> bool:
 	return view == "line" and menu == "" and ready and flight.is_empty() and not _after.is_valid()
 
 
-## Buy the part if it is not yours yet, and fit it to your dart.
-func pick_dart(i: int) -> void:
-	var ids := Upgrades.PARTS.keys()
-	if started() or i >= ids.size():
+## Fresh parts on the wall, for every row.
+func _roll_offers() -> void:
+	for slot in Upgrades.PART_SLOTS:
+		offers[slot] = Upgrades.roll_parts(slot, parts_owned, offers.get(slot, []))
+
+
+## Pay for three others in one row.
+func reroll_parts(row: int) -> void:
+	if menu != "darts" or started() or gold < Upgrades.REROLL:
 		return
-	var id: String = ids[i]
+	gold -= Upgrades.REROLL
+	var slot: String = Upgrades.PART_SLOTS[row]
+	offers[slot] = Upgrades.roll_parts(slot, parts_owned, offers[slot])
+	sfx.play("buy")
+	prepare_stage()
+
+
+## The `i`th part on the wall, counted row by row: bought if it is not yours, and
+## fitted to your dart.
+func pick_dart(i: int) -> void:
+	var shown := []
+	for slot in Upgrades.PART_SLOTS:
+		shown.append_array(offers[slot])
+	if started() or i >= shown.size():
+		return
+	var id: String = shown[i]
 	var part: Dictionary = Upgrades.PARTS[id]
-	if part.price > 0 and id not in parts_owned:
+	if id not in parts_owned:
 		if gold < part.price:
 			return
 		gold -= part.price
 		parts_owned.append(id)
 		sfx.play("buy")
-	if part.price > 0:
-		build[part.slot] = id
+	build[part.slot] = id
+	prepare_stage()
+
+
+## Step one row of your dart on to the next part you have for it.
+func cycle_part(row: int) -> void:
+	if started():
+		return
+	var slot: String = Upgrades.PART_SLOTS[row]
+	var mine: Array = [Upgrades.PLAIN[slot]] + parts_owned.filter(func(id): return Upgrades.PARTS[id].slot == slot)
+	var next: String = mine[(mine.find(build.get(slot, Upgrades.PLAIN[slot])) + 1) % mine.size()]
+	if next == Upgrades.PLAIN[slot]:
+		build.erase(slot)
 	else:
-		build.erase(part.slot)
+		build[slot] = next
 	prepare_stage()
 
 
@@ -916,6 +954,7 @@ func _stage_won(clear_gold: int) -> void:
 	stage_index += 1
 	orders = Orders.roll_orders()
 	drink = ""
+	_roll_offers()
 	step_back()
 	prepare_stage()
 	hud.callout("Game won +%d gold" % clear_gold, "mult")

@@ -13,6 +13,7 @@ const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
+const Dart := preload("res://scene/dart.gd")
 
 var g := Board.geometry()
 var failures := 0
@@ -241,7 +242,18 @@ func test_dart_powers() -> void:
 	for slot in Upgrades.PART_SLOTS:
 		var plain_part: Dictionary = Upgrades.PARTS[Upgrades.PLAIN[slot]]
 		check(plain_part.slot == slot and plain_part.price == 0, "a free plain " + slot)
-		check(Upgrades.PARTS.values().filter(func(p): return p.slot == slot).size() == 3, "three to a row: " + slot)
+		check(Upgrades.PARTS.values().filter(func(p): return p.slot == slot and p.price > 0).size() == 9, "nine to buy: " + slot)
+		var first := Upgrades.roll_parts(slot, [])
+		var second := Upgrades.roll_parts(slot, [], first)
+		check(first.size() == 3 and second.size() == 3, "three on offer: " + slot)
+		check(second.all(func(id): return not id in first and Upgrades.PARTS[id].slot == slot), "a reroll shows others")
+		check(Upgrades.roll_parts(slot, first).all(func(id): return not id in first), "owned parts are not offered")
+	for id in Upgrades.PARTS:
+		for key in Upgrades.PARTS[id].mods:
+			check(Upgrades.mods_for({}).has(key), "a real effect on " + id)
+		var drawn := Dart.create({Upgrades.PARTS[id].slot: id})
+		check(drawn.get_child_count() > 3, "it can be drawn: " + id)
+		drawn.free()
 	finished += 1
 
 

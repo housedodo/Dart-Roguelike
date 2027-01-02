@@ -50,9 +50,10 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   flat bonus are four rules won at the prize board (`Upgrades.RULES`). They take
   no dart slot. Rum and stout bring Heat for a game, and scrumpy the spot.
 - The web version's seven finished darts are split into parts: a tip, barrel and
-  flight bought at the dart wall and combined (`Upgrades.PARTS`).
+  flight bought at the dart wall and combined (`Upgrades.PARTS`): nine of each,
+  three on offer in a row, and 3 gold to reroll a row.
 - Six drinks, each poured from its tap, bottle or the coffee machine
-  (`game/drinks.gd`, `scene/bar.gd`).
+  (`game/drinks.gd`, `scene/bar.gd`). A hand then picks it up and you drink it.
 - Pet the cat with E while looking at it. It is one of two coats, picked at
   random each launch; C swaps them (`scene/cat.gd`).
 - V cycles four balloon designs (`scene/balloon.gd`): Glossy, Teardrop, Foil and

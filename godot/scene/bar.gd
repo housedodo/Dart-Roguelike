@@ -28,6 +28,7 @@ var _bottles := {}
 var _lamp: MeshInstance3D
 var _made: Node3D       # the glass and stream of the drink being made
 var _tween: Tween
+var _station := ""       # the drink being made, for where the eye is
 
 
 func _ready() -> void:
@@ -54,9 +55,10 @@ func board_corners() -> Array:
 		BOARD + Vector3(0.02, -BOARD_SIZE.y / 2.0, -BOARD_SIZE.x / 2.0)]
 
 
-## Make the drink, then emit `poured`.
+## Make the drink, drink it, then emit `poured`.
 func pour(id: String) -> void:
 	clear()
+	_station = id
 	_made = pivot(0.0, 0.0, 0.0)
 	var z: float = TAPS.get(id, BOTTLES.get(id, COFFEE_Z))
 	var colour := Color(Drinks.DRINKS[id].colour)
@@ -65,18 +67,19 @@ func pour(id: String) -> void:
 	var height := 0.065 if coffee else 0.075 if short else 0.125
 	var radius := 0.034 if coffee else 0.03 if short else 0.036
 	var base := TOP + 0.014
-	if coffee:  # a white cup and saucer
+	var glass := pivot(GLASS_X, base, z, _made)  # everything in it is measured from its foot
+	if coffee:  # a white cup, and the saucer it leaves behind
 		cyl(0.06, 0.05, 0.008, 10, Color("e8e0d0"), GLASS_X, TOP + 0.01, z, _made)
-		cyl(radius + 0.008, radius, height, 10, Color("e8e0d0"), GLASS_X, base + height / 2.0, z, _made)
-		ring(0.018, 0.006, Color("e8e0d0"), GLASS_X, base + height / 2.0, z + radius + 0.016, _made).rotation.z = PI / 2.0
+		cyl(radius + 0.008, radius, height, 10, Color("e8e0d0"), 0.0, height / 2.0, 0.0, glass)
+		ring(0.018, 0.006, Color("e8e0d0"), 0.0, height / 2.0, radius + 0.016, glass).rotation.z = PI / 2.0
 	else:
-		cyl(radius + 0.002, radius, 0.012, 10, Color("a8c0c8"), GLASS_X, TOP + 0.018, z, _made)
-		ring(radius + 0.004, 0.003, Color("d9e8ee"), GLASS_X, base + height + 0.012, z, _made)
+		cyl(radius + 0.002, radius, 0.012, 10, Color("a8c0c8"), 0.0, 0.004, 0.0, glass)
+		ring(radius + 0.004, 0.003, Color("d9e8ee"), 0.0, height + 0.012, 0.0, glass)
 		for a in [0.9, -0.9, 2.3, -2.3]:
-			box(0.003, height, 0.003, Color("d9e8ee"), GLASS_X + cos(a) * (radius + 0.004),
-				base + 0.008 + height / 2.0, z + sin(a) * (radius + 0.004), _made)
+			box(0.003, height, 0.003, Color("d9e8ee"), cos(a) * (radius + 0.004),
+				0.008 + height / 2.0, sin(a) * (radius + 0.004), glass)
 	# The drink rises from the bottom.
-	var level := pivot(GLASS_X, base + (height if coffee else 0.008), z, _made)
+	var level := pivot(0.0, height if coffee else 0.008, 0.0, glass)
 	var liquid := cyl(radius, radius, 0.006 if coffee else height, 10, colour, 0.0,
 		0.0 if coffee else height / 2.0, 0.0, level)
 	liquid.visible = false
@@ -107,10 +110,13 @@ func pour(id: String) -> void:
 	else:
 		_tween.tween_property(level, "scale:y", 1.0, 1.1)
 	_tween.tween_callback(func(): stream.visible = false)
+	var head: Node3D = null
 	if _levers.has(id):
+		head = pivot(0.0, height + 0.012, 0.0, glass)
+		head.visible = false
 		_tween.tween_property(_levers[id], "rotation:z", 0.0, 0.18)
-		_tween.tween_callback(func():  # a head on it
-			cyl(radius, radius, 0.022, 10, Color("f2ead0"), GLASS_X, base + height + 0.012, z, _made))
+		cyl(radius, radius, 0.022, 10, Color("f2ead0"), 0.0, 0.0, 0.0, head)
+		_tween.tween_callback(func(): head.visible = true)
 	elif short:
 		var bottle: Node3D = _bottles[id]
 		_tween.tween_property(bottle, "rotation:x", 0.0, 0.3)
@@ -124,8 +130,84 @@ func pour(id: String) -> void:
 				rise.tween_property(puff, "position:y", puff.position.y + 0.09, 0.7)
 				rise.parallel().tween_property(puff, "scale", Vector3.ONE * 0.2, 0.7))
 			_tween.tween_interval(0.18)
-	_tween.tween_interval(0.6)
+	_tween.tween_interval(0.35)
+	_drink(glass, level, head, radius, height, coffee, z)
 	_tween.tween_callback(func(): poured.emit())
+
+
+## A hand takes the glass, tips it back at the customer until it is empty, and
+## sets it down again.
+func _drink(glass: Node3D, level: Node3D, head: Node3D, radius: float, height: float,
+		coffee: bool, z: float) -> void:
+	var hand := _hand(radius, height * 0.5, glass)
+	var away := Vector3(0.22, -0.08, -0.3)  # off to the customer's right
+	hand.position = away
+	hand.visible = false
+	var down := glass.position
+	# Both places are worked out from the eye, so the glass stays in view.
+	var view: Array = view_of(_station)
+	var ahead: Vector3 = (view[1] - view[0]).normalized()
+	var right := ahead.cross(Vector3.UP).normalized()
+	var above := right.cross(ahead)
+	var lifted: Vector3 = view[0] + ahead * 0.5 - above * 0.05 - Vector3(0, height / 2.0, 0)
+	var lips: Vector3 = view[0] + ahead * 0.44 - above * 0.04 - Vector3(0, height / 2.0, 0)
+	# About the eye's sideways axis, which tips the rim towards the drinker.
+	var tipped := Quaternion(right, 1.2)
+	_tween.tween_callback(func(): hand.visible = true)
+	_tween.tween_property(hand, "position", Vector3.ZERO, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(glass, "position", lifted, 0.45).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	# Tipping its rim towards the drinker, and the drink going down as it does.
+	_tween.tween_property(glass, "quaternion", tipped, 0.9).set_trans(Tween.TRANS_SINE)
+	_tween.parallel().tween_property(glass, "position", lips, 0.9).set_trans(Tween.TRANS_SINE)
+	if coffee:
+		_tween.parallel().tween_property(level, "position:y", 0.005, 0.9)
+		_tween.tween_callback(func(): level.visible = false)
+	else:
+		_tween.parallel().tween_property(level, "scale:y", 0.02, 0.9)
+		if head:
+			_tween.parallel().tween_property(head, "position:y", 0.02, 0.9)
+			_tween.tween_callback(func(): head.scale = Vector3(1.0, 0.3, 1.0))
+		_tween.tween_callback(func(): level.visible = false)
+	_tween.tween_property(glass, "quaternion", Quaternion.IDENTITY, 0.3)
+	_tween.tween_property(glass, "position", down, 0.4).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(hand, "position", away, 0.3)
+	_tween.tween_callback(func(): hand.visible = false)
+	_tween.tween_interval(0.25)
+
+
+## A right hand closed round a glass of `radius` at height `grip`, coming from -z.
+func _hand(radius: float, grip: float, glass: Node3D) -> Node3D:
+	var hand := pivot(0.0, grip, 0.0, glass)
+	var skin := Color("c98a5e")
+	var around := func(degrees: float, out: float, y: float) -> Vector3:
+		var a := deg_to_rad(degrees)
+		return Vector3(cos(a) * (radius + out), y, sin(a) * (radius + out))
+	# Four fingers round the far side, each in three joints.
+	for finger in 4:
+		var y := 0.027 - finger * 0.018
+		var reach := 150.0 - (12.0 if finger == 3 else 0.0)
+		for joint in 3:
+			_bone(around.call(-95.0 - reach * joint / 3.0, 0.012, y),
+				around.call(-95.0 - reach * (joint + 1) / 3.0, 0.01, y), 0.0085 - joint * 0.001, skin, hand)
+		_bone(Vector3(0.012, y * 0.6, -radius - 0.045), around.call(-95.0, 0.012, y), 0.01, skin, hand)
+	# The thumb comes round the near side.
+	_bone(Vector3(0.022, -0.035, -radius - 0.04), around.call(-55.0, 0.018, -0.008), 0.013, skin, hand)
+	_bone(around.call(-55.0, 0.018, -0.008), around.call(5.0, 0.01, 0.012), 0.01, skin, hand)
+	# Palm, wrist and a sleeve running down out of sight.
+	var wrist := Vector3(0.035, -0.04, -radius - 0.075)
+	_bone(Vector3(0.012, -0.006, -radius - 0.04), wrist, 0.03, skin, hand)
+	_bone(wrist, wrist + Vector3(0.09, -0.09, -0.09), 0.028, skin, hand)
+	_bone(wrist + Vector3(0.07, -0.07, -0.07), wrist + Vector3(0.28, -0.28, -0.28), 0.045, Color("5a3a28"), hand)
+	return hand
+
+
+## A rounded rod from one point to another.
+func _bone(from: Vector3, to: Vector3, thick: float, colour: Color, parent: Node3D) -> void:
+	var along := to - from
+	var middle := (from + to) / 2.0
+	var rod := cyl(thick, thick, along.length(), 7, colour, middle.x, middle.y, middle.z, parent)
+	rod.quaternion = Quaternion(Vector3.UP, along.normalized())
+	ball(thick, colour, to.x, to.y, to.z, parent)
 
 
 ## Take the glass away and put everything back.

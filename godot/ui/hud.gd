@@ -11,6 +11,8 @@ signal pay_pressed
 signal swap_pressed(index: int)
 signal drink_pressed(index: int)
 signal dart_pressed(index: int)
+signal reroll_pressed(row: int)
+signal cycle_pressed(row: int)
 signal leave_pressed
 signal mute_pressed
 signal restart_pressed
@@ -480,39 +482,52 @@ func show_screen(title: String, lines: Array, action: String) -> void:
 	rows[0].add_child(_leave(action))
 
 
-func show_darts(gold: int, owned: Array, build: Dictionary, closed: bool) -> void:
+func show_darts(gold: int, owned: Array, build: Dictionary, offers: Dictionary, closed: bool) -> void:
 	var intro := "No changing your dart while a game is on." if closed \
 		else "You have %d gold. A part you buy is yours for the night." % gold
 	var rows := _panel(FELT_BLUE, "Build your dart", [intro], 2)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 10)
 	rows[0].add_child(column)
-	column.add_child(_dart_picture("yours", Vector2(300, 54)))
-	var ids := Upgrades.PARTS.keys()
-	var lines := {}
-	for slot in Upgrades.PART_SLOTS:
+	column.add_child(_dart_picture("yours", Vector2(300, 48)))
+	var number := 0
+	for row in Upgrades.PART_SLOTS.size():
+		var slot: String = Upgrades.PART_SLOTS[row]
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 12)
-		var heading := _text(String(slot).to_upper(), 16, TEXT)
-		heading.custom_minimum_size.x = 70
-		line.add_child(heading)
 		column.add_child(line)
-		lines[slot] = line
-	for i in ids.size():
-		var id: String = ids[i]
-		var part: Dictionary = Upgrades.PARTS[id]
-		var fitted: bool = build.get(part.slot, Upgrades.PLAIN[part.slot]) == id
-		var mine: bool = part.price == 0 or id in owned
-		var status := "On your dart" if fitted else "Owned" if mine else "%d gold" % part.price
-		var card := _card(Vector2(270, 142), func(): dart_pressed.emit(i), fitted)
-		var body: VBoxContainer = card.get_child(0)
-		body.add_theme_constant_override("separation", 1)
-		_card_line(body, "[%d] %s" % [i + 1, part.name], 15, WOOD_DARK)
-		body.add_child(_dart_picture(id, Vector2(240, 32)))
-		_card_line(body, part.text, 12, WOOD_DARK)
-		_card_line(body, status, 13, BRASS)
-		card.disabled = closed or (not mine and gold < part.price)
-		lines[part.slot].add_child(card)
+		# What is on your dart now; press it to go through the ones you own.
+		var side := VBoxContainer.new()
+		side.custom_minimum_size.x = 190
+		side.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.add_child(side)
+		side.add_child(_text(slot.to_upper(), 16, TEXT))
+		var spares := owned.filter(func(id): return Upgrades.PARTS[id].slot == slot).size()
+		var on: String = build.get(slot, Upgrades.PLAIN[slot])
+		var swap := _button(Upgrades.PARTS[on].name, func(): cycle_pressed.emit(row))
+		swap.disabled = closed or spares == 0
+		side.add_child(swap)
+		side.add_child(_text("press to change" if spares else "on your dart", 11, MUTED))
+		for id in offers[slot]:
+			var i := number
+			number += 1
+			var part: Dictionary = Upgrades.PARTS[id]
+			var fitted: bool = on == id
+			var mine: bool = id in owned
+			var status := "On your dart" if fitted else "Owned" if mine else "%d gold" % part.price
+			var card := _card(Vector2(248, 134), func(): dart_pressed.emit(i), fitted)
+			var body: VBoxContainer = card.get_child(0)
+			body.add_theme_constant_override("separation", 0)
+			_card_line(body, "[%d] %s" % [i + 1, part.name], 15, WOOD_DARK)
+			body.add_child(_dart_picture(id, Vector2(220, 30)))
+			_card_line(body, part.text, 12, WOOD_DARK)
+			_card_line(body, status, 13, BRASS)
+			card.disabled = closed or (not mine and gold < part.price)
+			line.add_child(card)
+		var again := _button("Reroll %dg [%s]" % [Upgrades.REROLL, "ZXC"[row]], func(): reroll_pressed.emit(row))
+		again.disabled = closed or gold < Upgrades.REROLL
+		again.size_flags_vertical = SIZE_SHRINK_CENTER
+		line.add_child(again)
 	rows[1].add_child(_leave("Back"))
 
 

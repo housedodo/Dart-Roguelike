@@ -96,27 +96,90 @@ const UPGRADES := [
 ## and kept for the run. Only the three in your hand count. Listed row by row.
 const PART_SLOTS := ["tip", "barrel", "flight"]
 const PARTS := {
-	"plainTip": {"slot": "tip", "name": "Plain Point", "price": 0, "text": "An honest point.", "mods": {}},
+	"plainTip": {"slot": "tip", "name": "Plain Point", "price": 0,
+		"text": "An honest point.", "mods": {}},
 	"harpoon": {"slot": "tip", "name": "Harpoon Barb", "price": 18,
 		"text": "Darts within 3mm of the double ring are pulled in.", "mods": {"double_magnet": 3.0}},
 	"corsair": {"slot": "tip", "name": "Corsair Hook", "price": 8,
 		"text": "Trebles and doubles pay +2 gold.", "mods": {"plunder": 2}},
-	"plainBarrel": {"slot": "barrel", "name": "Brass Barrel", "price": 0, "text": "Plain brass.", "mods": {}},
+	"needle": {"slot": "tip", "name": "Sail Needle", "price": 12,
+		"text": "Random spread 10% less.", "mods": {"scatter": -0.1}},
+	"lodestone": {"slot": "tip", "name": "Lodestone", "price": 18,
+		"text": "Darts within 1.5mm of a treble slide in.", "mods": {"magnet": 1.5}},
+	"bullhorn": {"slot": "tip", "name": "Bull Horn", "price": 12,
+		"text": "Bull and 25 are 20% larger, score +5 and pay 1 gold.", "mods": {"bull_size": 0.2, "bait": 1}},
+	"broadhead": {"slot": "tip", "name": "Broadhead", "price": 12,
+		"text": "Double ring is 25% thicker.", "mods": {"double_width": 0.25}},
+	"chisel": {"slot": "tip", "name": "Cooper’s Chisel", "price": 14,
+		"text": "Treble ring is 20% thicker.", "mods": {"treble_width": 0.2}},
+	"diamond": {"slot": "tip", "name": "Glazier’s Diamond", "price": 14,
+		"text": "Every treble scores +3.", "mods": {"treble_bonus": 3}},
+	"nail": {"slot": "tip", "name": "Lucky Nail", "price": 8,
+		"text": "+20% gold from hits.", "mods": {"gold_bonus": 0.2}},
+	"plainBarrel": {"slot": "barrel", "name": "Brass Barrel", "price": 0,
+		"text": "Plain brass.", "mods": {}},
 	"bottle": {"slot": "barrel", "name": "Bottle Glass", "price": 12,
 		"text": "Every dart scores +15%, but spreads 15% more.", "mods": {"all_bonus": 0.15, "scatter": 0.15}},
 	"captain": {"slot": "barrel", "name": "Captain’s Gold", "price": 18,
 		"text": "Trebles +10%. The bonus limit rises from x1.5 to x1.75.", "mods": {"royal": 0.1, "cap": 0.25}},
-	"plainFlight": {"slot": "flight", "name": "Red Flight", "price": 0, "text": "It flies straight enough.", "mods": {}},
+	"tungsten": {"slot": "barrel", "name": "Tungsten Sleeve", "price": 14,
+		"text": "Random spread 12% less.", "mods": {"scatter": -0.12}},
+	"knurled": {"slot": "barrel", "name": "Knurled Grip", "price": 12,
+		"text": "Wobble 10% less.", "mods": {"sway": -0.1}},
+	"cork": {"slot": "barrel", "name": "Cork Grip", "price": 8,
+		"text": "Stay focused 0.8s longer.", "mods": {"hold_time": 0.8}},
+	"lead": {"slot": "barrel", "name": "Lead Weight", "price": 10,
+		"text": "Every dart scores +8%, but wobbles 5% more.", "mods": {"all_bonus": 0.08, "sway": 0.05}},
+	"bamboo": {"slot": "barrel", "name": "Bamboo Cane", "price": 10,
+		"text": "Wobble 18% less, random spread 10% more.", "mods": {"sway": -0.18, "scatter": 0.1}},
+	"silver": {"slot": "barrel", "name": "Silver Bands", "price": 12,
+		"text": "Third dart of a turn scores +20%.", "mods": {"third_dart": 0.2}},
+	"anchor": {"slot": "barrel", "name": "Anchor Iron", "price": 14,
+		"text": "Random spread 20% less, wobble 10% more.", "mods": {"scatter": -0.2, "sway": 0.1}},
+	"plainFlight": {"slot": "flight", "name": "Red Flight", "price": 0,
+		"text": "It flies straight enough.", "mods": {}},
 	"gull": {"slot": "flight", "name": "Gull Feather", "price": 10,
 		"text": "Each dart of a turn wobbles 15% less than the one before.", "mods": {"tailwind": 0.15}},
 	"kraken": {"slot": "flight", "name": "Kraken", "price": 15,
 		"text": "Next-door numbers count as the same number, and score +5.", "mods": {"tentacles": true}},
+	"peacock": {"slot": "flight", "name": "Peacock", "price": 10,
+		"text": "Hit next door to your last number: +15%.", "mods": {"neighbour": 0.15}},
+	"raven": {"slot": "flight", "name": "Raven", "price": 12,
+		"text": "Same number twice running: +20%.", "mods": {"streak": 0.2}},
+	"phoenix": {"slot": "flight", "name": "Phoenix", "price": 12,
+		"text": "+10% for each treble, double or bull in a row before this dart (up to 3).", "mods": {"hot": 0.1}},
+	"swallow": {"slot": "flight", "name": "Swallow", "price": 15,
+		"text": "+1 dart every game.", "mods": {"extra_darts": 1}},
+	"albatross": {"slot": "flight", "name": "Albatross", "price": 12,
+		"text": "Each game starts 20 points lower.", "mods": {"head_start": 20}},
+	"parrot": {"slot": "flight", "name": "Parrot", "price": 10,
+		"text": "+25% gold from hits.", "mods": {"gold_bonus": 0.25}},
+	"owl": {"slot": "flight", "name": "Owl", "price": 12,
+		"text": "Wobble 8% less and stay focused 0.4s longer.", "mods": {"sway": -0.08, "hold_time": 0.4}},
 }
+## How many of a row are on offer at once, and what a fresh set costs.
+const OFFERED := 3
+const REROLL := 3
 ## What the house lends you, slot by slot.
 const PLAIN := {"tip": "plainTip", "barrel": "plainBarrel", "flight": "plainFlight"}
 
 
 ## `build` maps a slot to the bought part in it; a missing slot is plain.
+## Three parts for one row, none of them owned and, where there are enough
+## others, none that were just on offer. `random` returns 0 up to 1.
+static func roll_parts(slot: String, owned: Array, previous: Array = [], random := Callable()) -> Array:
+	var pool := PARTS.keys().filter(func(id):
+		return PARTS[id].slot == slot and PARTS[id].price > 0 and id not in owned)
+	var fresh := pool.filter(func(id): return id not in previous)
+	if fresh.size() >= OFFERED:
+		pool = fresh
+	var out := []
+	while out.size() < OFFERED and pool:
+		var roll: float = random.call() if random.is_valid() else randf()
+		out.append(pool.pop_at(mini(int(roll * pool.size()), pool.size() - 1)))
+	return out
+
+
 static func mods_for(owned: Dictionary = {}, build: Dictionary = {}) -> Dictionary:
 	var mods := {
 		"board_size": 0.0, "treble_width": 0.0, "double_width": 0.0, "bull_size": 0.0, "magnet": 0.0,

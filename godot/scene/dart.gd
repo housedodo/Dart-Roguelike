@@ -37,6 +37,41 @@ static func _design(build: Dictionary) -> Node3D:
 
 # _along takes: front radius, back radius, length, sides, colour, centre along z
 
+## Barrels: front and back radius, colour, band colour, number of bands.
+const BARRELS := {
+	"plainBarrel": [0.0035, 0.003, "c79a3b", "3b2b12", 2],
+	"captain": [0.0036, 0.0048, "f2c14e", "fff0c0", 2],
+	"tungsten": [0.0046, 0.0046, "5c616b", "2a2c31", 5],
+	"knurled": [0.0038, 0.0038, "a9aeb6", "4a4e55", 7],
+	"cork": [0.0052, 0.0046, "c08a54", "6e4524", 1],
+	"lead": [0.0058, 0.0058, "3f4652", "222630", 1],
+	"bamboo": [0.0036, 0.0036, "c9b458", "5e7a2a", 3],
+	"silver": [0.0033, 0.0033, "dde3ea", "8c96a4", 4],
+	"anchor": [0.0028, 0.006, "2f4460", "c6ccd0", 2],
+}
+## Flights: the outline, its colour and its glow.
+const FLIGHTS := {
+	"plainFlight": ["square", "c93a2c", "2c0a06"],
+	"peacock": ["round", "1f8f8a", "07302e"],
+	"raven": ["swept", "2a2638", "0a0814"],
+	"phoenix": ["flame", "ff7a22", "5a1e00"],
+	"swallow": ["forked", "2b4fa0", "081438"],
+	"albatross": ["long", "e8ecf2", "30343a"],
+	"parrot": ["round", "4fbf3a", "123a0a"],
+	"owl": ["broad", "a0703c", "2c1a08"],
+}
+## Half a flight: (width, distance from its root).
+const OUTLINES := {
+	"square": [[0, 0], [0.019, 0.016], [0.019, 0.042], [0, 0.032]],
+	"round": [[0, 0], [0.015, 0.006], [0.023, 0.022], [0.021, 0.038], [0.01, 0.048], [0, 0.036]],
+	"swept": [[0, 0], [0.01, 0.018], [0.026, 0.062], [0.012, 0.046], [0, 0.03]],
+	"flame": [[0, 0], [0.017, 0.012], [0.012, 0.026], [0.025, 0.036], [0.014, 0.044], [0.021, 0.064], [0.006, 0.048], [0, 0.034]],
+	"forked": [[0, 0], [0.015, 0.018], [0.022, 0.066], [0.008, 0.04], [0, 0.03]],
+	"long": [[0, 0], [0.012, 0.01], [0.012, 0.062], [0, 0.07]],
+	"broad": [[0, 0], [0.027, 0.014], [0.027, 0.034], [0.012, 0.04], [0, 0.034]],
+}
+
+
 static func _tip(dart: Node3D, id: String) -> void:
 	match id:
 		"harpoon":
@@ -52,26 +87,51 @@ static func _tip(dart: Node3D, id: String) -> void:
 			hook.position.y = 0.006
 			hook.rotation.x = PI / 2.0 - 0.6
 			_along(dart, 0.0046, 0.0046, 0.005, 6, Color("d9a53f"), 0.03)
+		"needle":
+			_along(dart, 0.0002, 0.0008, 0.044, 5, Color("eef2f6"), 0.01)
+			_gem(dart, 0.0024, Color("c9d2da"), Vector3(0, 0, 0.03))
+		"lodestone":
+			_point(dart, Color("6a6e76"))
+			_along(dart, 0.0036, 0.0036, 0.006, 8, Color("c23526"), 0.022)
+			_along(dart, 0.0036, 0.0036, 0.006, 8, Color("2f6fa8"), 0.029)
+		"bullhorn":
+			_point(dart, Color("e8d6ab"))
+			for side in [-1.0, 1.0]:
+				var horn := _along(dart, 0.0, 0.002, 0.016, 5, Color("f5ecd6"), 0.022)
+				horn.position.y = side * 0.005
+				horn.rotation.x = PI / 2.0 + side * 0.55
+		"broadhead":
+			var blade := _along(dart, 0.0003, 0.0075, 0.026, 4, Color("c6ccd0"), 0.016)
+			blade.scale = Vector3(1.0, 1.0, 0.25)
+		"chisel":
+			var edge := _along(dart, 0.004, 0.0018, 0.028, 4, Color("9aa0a8"), 0.017)
+			edge.scale = Vector3(1.0, 1.0, 0.3)
+			_along(dart, 0.0036, 0.0036, 0.007, 6, Color("6e4524"), 0.03)
+		"diamond":
+			_point(dart)
+			_gem(dart, 0.0048, Color("9fe8ff"), Vector3(0, 0, 0.024), Color("1a5a78"))
+		"nail":
+			_along(dart, 0.0003, 0.0018, 0.03, 4, Color("8a5a36"), 0.015)
+			_along(dart, 0.0048, 0.0048, 0.003, 8, Color("a06a3e"), 0.031)
 		_:
 			_point(dart)
 
 
 static func _barrel(dart: Node3D, id: String) -> void:
-	match id:
-		"bottle":
-			var body := _gem(dart, 0.0085, Color(Color("35a060"), 0.86), Vector3(0, 0, 0.058), Color("0c3a1c"))
-			body.scale = Vector3(0.75, 0.75, 3.2)
-			_along(dart, 0.0038, 0.0038, 0.006, 8, Color("c79a3b"), 0.032)
-			_along(dart, 0.0038, 0.0038, 0.006, 8, Color("c79a3b"), 0.084)
-		"captain":
-			_along(dart, 0.0036, 0.0048, 0.048, 8, Color("f2c14e"), 0.056, Color("4a3206"))
-			_along(dart, 0.0052, 0.0052, 0.005, 8, Color("fff0c0"), 0.036)
-			_along(dart, 0.0052, 0.0052, 0.005, 8, Color("fff0c0"), 0.076)
-			_gem(dart, 0.0062, Color("d01830"), Vector3(0, 0, 0.056), Color("500010"))
-		_:
-			_along(dart, 0.0035, 0.003, 0.05, 7, Color("c79a3b"), 0.057)
-			_along(dart, 0.0042, 0.0042, 0.006, 7, Color("3b2b12"), 0.05)
-			_along(dart, 0.0042, 0.0042, 0.006, 7, Color("3b2b12"), 0.064)
+	if id == "bottle":
+		var body := _gem(dart, 0.0085, Color(Color("35a060"), 0.86), Vector3(0, 0, 0.058), Color("0c3a1c"))
+		body.scale = Vector3(0.75, 0.75, 3.2)
+		_along(dart, 0.0038, 0.0038, 0.006, 8, Color("c79a3b"), 0.032)
+		_along(dart, 0.0038, 0.0038, 0.006, 8, Color("c79a3b"), 0.084)
+		return
+	var look: Array = BARRELS[id]
+	var glow := Color("4a3206") if id == "captain" else Color.BLACK
+	_along(dart, look[0], look[1], 0.05, 8, Color(look[2]), 0.057, glow)
+	var wide := maxf(look[0], look[1]) + 0.0006
+	for i in look[4]:
+		_along(dart, wide, wide, 0.004, 8, Color(look[3]), 0.057 + (i - (look[4] - 1) / 2.0) * 0.007)
+	if id == "captain":
+		_gem(dart, 0.0062, Color("d01830"), Vector3(0, 0, 0.056), Color("500010"))
 
 
 ## The flight brings its own shaft.
@@ -89,9 +149,10 @@ static func _flight(dart: Node3D, id: String) -> void:
 				Vector2(0.026, 0.06), Vector2(0.018, 0.066), Vector2(0.009, 0.046), Vector2(0.011, 0.028),
 				Vector2(0, 0.026)], Color("2f9c8c"), Color("0a2a26"))
 		_:
+			var look: Array = FLIGHTS[id]
 			_shaft(dart, Color("18130e"))
-			_flights(dart, [Vector2(0, 0), Vector2(0.019, 0.016), Vector2(0.019, 0.042), Vector2(0, 0.032)],
-				Color("c93a2c"), Color("2c0a06"))
+			var outline: Array = OUTLINES[look[0]].map(func(p): return Vector2(p[0], p[1]))
+			_flights(dart, outline, Color(look[1]), Color(look[2]))
 
 
 static func _material(colour: Color, glow := Color.BLACK) -> StandardMaterial3D:
