@@ -54,6 +54,9 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   three on offer in a row, and 3 gold to reroll a row.
 - Six drinks, each poured from its tap, bottle or the coffee machine
   (`game/drinks.gd`, `scene/bar.gd`). A hand then picks it up and you drink it.
+- From the second game on, each game is played under one of twelve house
+  challenges, never the same twice in a run (`game/challenges.gd`): beds that
+  do not count, a rougher throw or a thinner board. Harsh ones lend extra darts.
 - On the bar and the table someone has left a half-drunk beer and a cigarette
   still smoking (`scene/leftovers.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at

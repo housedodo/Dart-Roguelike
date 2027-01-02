@@ -8,13 +8,14 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
 const Drinks := preload("res://game/drinks.gd")
+const Challenges := preload("res://game/challenges.gd")
 
 const HAT_TRICK_LIMIT := 3
 ## The Cellar Rat's beds. 1 and 5 are left out: they flank the 20.
 const CELLAR := [2, 3, 4, 6, 7]
 
 
-## Options: build, purse, mode, house, rng, classic, orders, drink. `classic` turns off
+## Options: build, purse, mode, house, rng, classic, orders, drink, challenge. `classic` turns off
 ## Heat, streaks, the flashing spot and gold orders. `rng` returns 0 up to 1.
 static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
 	var stage: Dictionary = Config.STAGES[index]
@@ -23,6 +24,10 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 	var mods := Upgrades.mods_for(owned, options.get("build", {}))
 	var drink: String = options.get("drink", "")
 	Drinks.apply(mods, drink)
+	var challenge: String = options.get("challenge", "")
+	var rule: Dictionary = Challenges.LIST.get(challenge, {})
+	for key in rule.get("mods", {}):
+		mods[key] += rule.mods[key]
 	var rng: Callable = options.get("rng", Callable())
 	var classic: bool = options.get("classic", false)
 	var purse: int = options.get("purse", 0)
@@ -31,14 +36,15 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 		for number in game.numbers:
 			cricket[number] = game.marks
 	var score: int = game.numbers.size() * game.marks if cricket else game.start - mods.head_start
-	var budget: int = game.darts[index] + mods.extra_darts
+	var lent := roundi(game.darts[index] * rule.get("share", 0.0))
+	var budget: int = game.darts[index] + mods.extra_darts + lent
 	var orders := []
 	if not classic:
 		orders = options.orders if options.has("orders") else Orders.roll_orders(rng)
 	if drink == "port":
 		orders = orders.map(func(o): return o.merged({"gold": o.gold * 2}, true))
 	return {
-		"index": index, "mode": mode, "mods": mods, "classic": classic, "drink": drink,
+		"index": index, "mode": mode, "challenge": challenge, "lent": lent, "mods": mods, "classic": classic, "drink": drink,
 		"house": options.get("house", 0), "rng": rng,
 		"cricket": cricket,    # marks still needed by number; empty otherwise
 		"double_out": not cricket and stage.double_out,
@@ -107,6 +113,11 @@ static func score_hit(state: Dictionary, hit: Dictionary, context: Dictionary = 
 	var left: int = context.get("left", state.score)
 	var spot: Dictionary = context.get("spot", state.flash)
 	var explain: bool = context.get("explain", true)
+	var voided := false
+	if state.challenge and hit.value > 0:
+		var as_counted := Challenges.counted(state.challenge, hit, before, last)
+		voided = as_counted.is_empty()
+		hit = Board.make_hit(0, 0, "miss") if voided else as_counted
 	var classic: bool = state.classic
 	var sources := []
 	var neighbour := is_neighbour(hit.number, last)
@@ -121,6 +132,7 @@ static func score_hit(state: Dictionary, hit: Dictionary, context: Dictionary = 
 
 	if hit.value == 0:
 		return {"points": 0, "sources": sources, "parts": {}, "heat": heat if classic else 1.0,
+			"counted": hit, "voided": voided,
 			"streak": next_streak, "event": "", "flashed": false, "chalked": false}
 
 	# Percentage bonuses add together; flat ones are added to the bed first.
@@ -207,7 +219,8 @@ static func score_hit(state: Dictionary, hit: Dictionary, context: Dictionary = 
 		parts = {"flats": shown, "names": names, "bonus": multiplier, "heat": now,
 			"flash": Heat.FLASH_MULT if flashed else 1}
 	return {"points": points, "sources": sources, "parts": parts, "heat": next_heat,
-		"streak": next_streak, "event": event, "flashed": flashed, "chalked": chalked}
+		"streak": next_streak, "event": event, "flashed": flashed, "chalked": chalked,
+		"counted": hit, "voided": false}
 
 
 ## Marks a hit takes off the cricket board, without applying them.
@@ -248,18 +261,18 @@ static func throw_dart(state: Dictionary, hit: Dictionary) -> Dictionary:
 	var scored := score_hit(state, hit)
 	var event: String = scored.event
 	var is_cricket: bool = not state.cricket.is_empty()
-	var marks := _cricket_marks(state, hit, scored) if is_cricket else 0
+	var marks := _cricket_marks(state, scored.counted, scored) if is_cricket else 0
 	var points: int = marks if is_cricket else scored.points
 	var left: int = state.score - points
 	var result := {
 		"hit": hit, "points": points, "sources": scored.sources, "parts": scored.parts,
-		"event": event, "flashed": scored.flashed, "chalked": scored.chalked,
+		"event": event, "flashed": scored.flashed, "chalked": scored.chalked, "voided": scored.voided,
 		"cricket": {"heat": scored.heat >= 2.0, "flash": Heat.FLASH_MULT if scored.flashed else 1} if is_cricket else {},
 		"gold": 0, "awards": [], "orders": [], "bust": false, "mercy": false, "hat_trick": false,
 		"bounty": false, "visit_over": false, "clear_gold": 0,
 	}
 	if marks:
-		state.cricket[hit.number] -= marks
+		state.cricket[scored.counted.number] -= marks
 	state.heat = scored.heat
 	state.streak = scored.streak
 	if state.flash:

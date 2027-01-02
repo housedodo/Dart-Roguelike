@@ -20,6 +20,8 @@ const BACKBOARD_Z := -0.044
 var _geometry := {}
 var _spot: Node3D
 var _target: Node3D
+var _barred: Node3D
+var _barred_numbers := []
 var _mark := StandardMaterial3D.new()
 var _glow := StandardMaterial3D.new()
 var _clock := 0.0
@@ -98,6 +100,27 @@ func _glow_slice(inner: float, outer: float, start: float, arc: float, height: f
 	node.add_child(instance)
 
 
+## Shade the wedges that do not count.
+func set_barred(numbers: Array) -> void:
+	_barred_numbers = numbers
+	_shade_barred()
+
+
+func _shade_barred() -> void:
+	for child in _barred.get_children():
+		_barred.remove_child(child)
+		child.queue_free()
+	var g := _geometry
+	var shade := StandardMaterial3D.new()
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shade.albedo_color = Color(0.22, 0.24, 0.3, 0.8)
+	for number in _barred_numbers:
+		var start: float = PI / 2.0 - Board.SECTORS.find(number) * STEP - STEP / 2.0
+		_glow_slice(g.outer_bull, g.double_out, start, STEP, SPECIAL + 0.3, _barred, shade)
+
+
 func set_geometry(g: Dictionary) -> void:
 	_geometry = g
 	for child in get_children():
@@ -107,6 +130,9 @@ func set_geometry(g: Dictionary) -> void:
 	add_child(_spot)
 	_target = Node3D.new()
 	add_child(_target)
+	_barred = Node3D.new()
+	add_child(_barred)
+	_shade_barred()
 	var s: float = g.double_out / 170.0
 	var cream := _material(Color("e4cf9c"))
 	var black := _material(Color("1d1714"))

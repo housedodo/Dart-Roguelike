@@ -12,6 +12,7 @@ const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
 const Config := preload("res://game/config.gd")
+const Challenges := preload("res://game/challenges.gd")
 
 var _seed := 1
 
@@ -80,6 +81,33 @@ func _route_bed(s: Dictionary, route: String) -> Dictionary:
 	return {}
 
 
+## Would this bed score anything under the house challenge?
+static func _counts(s: Dictionary, number: int, ring: String) -> bool:
+	if not s.challenge:
+		return true
+	var hit := Board.make_hit(number, {"single": 1, "double": 2, "treble": 3}[ring], ring)
+	return not Challenges.counted(s.challenge, hit, s.visit.map(func(d): return d.hit), s.last_number).is_empty()
+
+
+## Under a challenge: the biggest treble that counts, or near the end a single
+## that leaves a double which will.
+func _challenge_bed(s: Dictionary) -> Dictionary:
+	var numbers := range(20, 0, -1).filter(func(n): return _counts(s, n, "single"))
+	if numbers.is_empty():
+		return _bed(25, "outer_bull")
+	if s.score > 62:
+		return _bed(numbers[0], "single" if s.challenge == "noTrebles" else "treble")
+	if s.double_out:
+		for n in numbers:
+			var rest: int = s.score - n
+			if rest > 1 and rest % 2 == 0 and rest <= 40 and not Challenges.bars_number(s.challenge, rest / 2):
+				return _bed(n, "single")
+	for n in numbers:
+		if n <= s.score - (2 if s.double_out else 0):
+			return _bed(n, "single")
+	return _bed(numbers.back(), "single")
+
+
 func _aim(s: Dictionary, chase: bool, route: String) -> Dictionary:
 	if s.cricket:
 		for number in [20, 19, 18, 17, 16, 15, 25]:
@@ -104,6 +132,8 @@ func _aim(s: Dictionary, chase: bool, route: String) -> Dictionary:
 	var special := _route_bed(s, route) if route else {}
 	if special:
 		return special
+	if s.challenge:
+		return _challenge_bed(s)
 	if s.score > 62:
 		return _bed(20, "treble")
 	return _bed(clampi(s.score - 32, 1, 20), "single")
@@ -203,6 +233,7 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 	var want := func(id): return taste[id]
 	var modes := Config.roll_modes(random)
 	var house := Heat.roll_house_bonus(random)
+	var challenges := Challenges.roll(modes, random)
 	var out := {"reached": 0, "won": {}, "drinks": {}, "sets": 0, "refunds": 0, "gold_after_first": -1,
 		"parts_first_visit": 0, "parts_bought": 0, "owned": {}}
 	for stage in Config.STAGES.size():
@@ -247,7 +278,8 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 						out.drinks[id] = out.drinks.get(id, 0) + 1
 						break
 		var r := play_game(stage, {"mode": modes[stage], "owned": state.owned, "purse": state.gold,
-			"house": house, "sigma": sigma, "drink": drink, "build": state.build})
+			"house": house, "sigma": sigma, "drink": drink, "build": state.build,
+			"challenge": challenges[stage]})
 		state.gold += r.gold
 		if not r.won:
 			break
@@ -263,6 +295,7 @@ func play_game(index: int, options: Dictionary) -> Dictionary:
 		"mode": options.get("mode", "501"), "build": options.get("build", {}),
 		"purse": options.get("purse", 0), "house": house,
 		"classic": options.get("classic", false), "rng": random, "drink": options.get("drink", ""),
+		"challenge": options.get("challenge", ""),
 	})
 	var sigma: float = options.sigma
 	var chase: bool = options.get("chase", false)

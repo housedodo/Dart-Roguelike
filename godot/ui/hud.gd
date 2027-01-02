@@ -40,6 +40,8 @@ var _scorebox: PanelContainer
 var _stage: Label
 var _score: Label
 var _darts: Label
+var _challenge_box: PanelContainer
+var _challenge: Label
 var _gold: Label
 var _perks: VBoxContainer
 var _visit: HBoxContainer
@@ -97,6 +99,15 @@ func _ready() -> void:
 	for label in [_stage, _score, _darts]:
 		lines.add_child(label)
 	add_child(_scorebox)
+
+	_challenge_box = _boxed(Color("3a1414"), DANGER)
+	_challenge_box.position = Vector2(390, 8)
+	_challenge_box.custom_minimum_size.x = 500
+	_challenge = _text("", 15, TEXT)
+	_challenge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_challenge_box.add_child(_challenge)
+	_challenge_box.visible = false
+	add_child(_challenge_box)
 
 	var purse := _boxed(BRASS_DEEP, BRASS)
 	_gold = _text("", 18, GOLD)
@@ -244,6 +255,11 @@ func _ready() -> void:
 ## heat, streak, house and orders.
 func render(data: Dictionary) -> void:
 	_stage.text = data.stage
+	var rule: Dictionary = data.get("challenge", {})
+	_challenge.text = "%s: %s" % [rule.name.to_upper(), rule.text] if rule else ""
+	if rule and data.lent:
+		_challenge.text += " +%d darts." % data.lent
+	_challenge_box.visible = _challenge_box.visible and not rule.is_empty()
 	_score.text = data.score
 	_score.add_theme_font_size_override("font_size", 30 if data.score.ends_with("marks") else 44)
 	_darts.text = data.darts
@@ -419,6 +435,7 @@ func set_view(at: String) -> void:
 	_win.visible = darts and _win_wanted
 	_sum.visible = darts
 	_heat_box.visible = at != "prizes" and _heat_wanted
+	_challenge_box.visible = at != "prizes" and _challenge.text != ""
 	_orders.visible = at != "prizes"
 	_heat_box.position = Vector2(10, 10 if darts else 126)
 	_stall.visible = at == "prizes"
@@ -564,6 +581,8 @@ func set_at_bar(at_bar: bool) -> void:
 		box.visible = not at_bar
 	# On a plain game there is no Heat box to bring back.
 	_heat_box.visible = _heat_wanted and not at_bar
+	if at_bar:
+		_challenge_box.visible = false
 	if at_bar:
 		_scorebox.visible = false
 

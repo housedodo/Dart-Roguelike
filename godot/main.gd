@@ -9,6 +9,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
+const Challenges := preload("res://game/challenges.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
@@ -78,6 +79,7 @@ var drink := ""                 # what is in the glass for this game
 var parts_owned := []          # bought dart parts
 var build := {}                # slot -> the bought part fitted in it
 var offers := {}               # slot -> the three part ids on the wall
+var challenges := []           # the house challenge of each game, "" for none
 var _preview: SubViewport      # the dart as built, for the dart wall
 var stuck: Array[Node3D] = []  # darts in the board this visit
 var prize_stuck: Array[Node3D] = []
@@ -263,6 +265,7 @@ func _build_room() -> void:
 func new_run() -> void:
 	stage_index = 0
 	modes = Config.roll_modes()
+	challenges = Challenges.roll(modes)
 	house = Heat.roll_house_bonus()
 	orders = Orders.roll_orders()
 	owned = {}
@@ -289,6 +292,7 @@ func new_run() -> void:
 	_show_screen("title", "Last Orders: 501", [
 		"Tonight: %s." % ", ".join(modes.map(func(m): return Config.MODES[m].title)),
 		"You start with plain darts. Heat, the lucky spot and other house rules are prizes to win.",
+		"From the second game on, the house sets a new challenge each time.",
 		"Walk with W A S D, look with the mouse, press E to use things.",
 		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
 		"Between games, win upgrades at the prize board on the right. Parts to build your dart are there too; the bar is on the left."], "Come in")
@@ -303,9 +307,11 @@ func prepare_stage() -> void:
 	clear_darts()
 	# Buying something must not reroll the orders.
 	state = Rules.new_stage(stage_index, owned, {"build": build, "purse": gold,
-		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders), "drink": drink})
+		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders), "drink": drink,
+		"challenge": challenges[stage_index]})
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
+	board.set_barred(range(1, 21).filter(func(n): return Challenges.bars_number(state.challenge, n)))
 	hud.show_sum([])
 	hand.set_dart(build, owned)
 	_redraw_preview()
@@ -396,6 +402,7 @@ func refresh() -> void:
 		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "finish": _finish_info(),
 		"heat": state.heat, "streak": state.streak, "house": state.house, "rules": state.mods, "build": build,
 		"orders": state.orders,
+		"challenge": Challenges.LIST.get(state.challenge, {}), "lent": state.lent,
 	})
 	_show_view()
 	_show_finish()
@@ -860,7 +867,8 @@ func land(impact: Vector2) -> void:
 	gold += result.gold
 	sfx.play("thud")
 	_hop_charms(result, first_dart)
-	hud.show_sum(Sum.parts_of(result))
+	hud.show_sum([{"text": "Doesn’t count", "label": Challenges.LIST[state.challenge].name, "kind": "bad"}]
+		if result.voided else Sum.parts_of(result))
 	board.set_flash(state.flash)
 	if state.flash:
 		hud.callout("The spot is lit: x4", "combo")
@@ -959,6 +967,9 @@ func _stage_won(clear_gold: int) -> void:
 	prepare_stage()
 	hud.callout("Game won +%d gold" % clear_gold, "mult")
 	hud.callout("Next: %s, %d darts%s" % [_mode_title(), state.budget, ", double out" if state.double_out else ""])
+	if state.challenge:
+		var rule: Dictionary = Challenges.LIST[state.challenge]
+		hud.callout("%s: %s" % [rule.name, rule.text], "bad")
 
 
 func _game_over() -> void:

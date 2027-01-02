@@ -13,6 +13,7 @@ const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
+const Challenges := preload("res://game/challenges.gd")
 const Dart := preload("res://scene/dart.gd")
 
 var g := Board.geometry()
@@ -25,7 +26,7 @@ func _initialize() -> void:
 		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
-		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_finish_hints,
+		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_finish_hints,
 		test_hat_trick_limit,
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
@@ -87,6 +88,40 @@ func repeat(b: Array, times: int) -> Array:
 
 func labels(state: Dictionary) -> Array:
 	return Checkout.suggest(state).map(func(b): return b.label)
+
+
+func test_challenges() -> void:
+	check(Challenges.LIST.size() == 12, "twelve challenges")
+	var under := func(id: String, beds: Array) -> Array:
+		var state := plain(1, {}, {"challenge": id, "orders": []})
+		return play(state, beds).map(func(r): return r.points)
+	check(under.call("odds", [[20, "single"], [19, "treble"], [25, "bull"]]) == [0, 57, 50], "odds only")
+	check(under.call("tenUp", [[9, "single"], [10, "single"]]) == [0, 10], "nothing under ten")
+	check(under.call("topShelf", [[20, "treble"], [17, "treble"]]) == [0, 51], "top shelf")
+	check(under.call("noTrebles", [[20, "treble"], [20, "double"]]) == [20, 40], "no trebles")
+	check(under.call("rightHalf", [[19, "single"], [6, "single"], [20, "single"]]) == [0, 6, 0], "half a board")
+	check(under.call("darkOnly", [[1, "single"], [18, "single"], [20, "single"]]) == [0, 18, 20], "dark wedges")
+	check(under.call("noRepeat", [[5, "single"], [5, "double"], [6, "single"]]) == [5, 0, 6], "no repeats")
+	check(under.call("noNeighbour", [[20, "single"], [1, "single"], [20, "single"]]) == [20, 0, 0], "neighbours")
+	check(under.call("coldHand", [[20, "single"], [20, "single"]]) == [0, 20], "cold hand")
+	var usual := plain(1)
+	check(plain(1, {}, {"challenge": "shaky"}).mods.sway > usual.mods.sway, "rough seas")
+	check(plain(1, {}, {"challenge": "thinWires"}).mods.treble_width < usual.mods.treble_width, "thin wires")
+	check(plain(1, {}, {"challenge": "shortMeasure"}).budget == usual.budget - 2, "short measure")
+	check(plain(1, {}, {"challenge": "coldHand"}).budget > usual.budget, "darts lent for a hard rule")
+	var cricket := plain(1, {}, {"mode": "cricket", "challenge": "noTrebles", "orders": []})
+	check(Rules.throw_dart(cricket, bed(20, "treble")).points == 1, "a treble marks once")
+	var modes := ["301", "cricket", "501", "cricket", "701"]
+	for i in 30:
+		var rolled := Challenges.roll(modes)
+		check(rolled[0] == "" and rolled.size() == 5, "first game is plain")
+		check(range(1, 5).all(func(g): return rolled.find(rolled[g]) == g), "no challenge twice")
+		check(Challenges.LIST[rolled[1]].get("cricket", false), "cricket stays winnable")
+	var odd := plain(1, {}, {"challenge": "odds", "orders": []})
+	odd.score = 57
+	var plan := Checkout.suggest(odd)
+	check(not plan.is_empty() and plan.all(func(b): return b.number % 2 == 1), "hints keep to the rule")
+	finished += 1
 
 
 func test_gold_bonus_adds_up() -> void:
