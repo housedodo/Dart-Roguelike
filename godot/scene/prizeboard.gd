@@ -11,7 +11,7 @@ const W := 380.0
 const H := 280.0
 const BALLOONS := ["c23526", "2f6fa8", "1c844c", "8a3f86", "e0a020", "d8508a"]
 
-var style := 0  # which of Balloon.STYLES hangs
+var style := 1  # which of Balloon.STYLES hangs: Teardrop
 var _hung: Node3D
 var _materials := {}
 
