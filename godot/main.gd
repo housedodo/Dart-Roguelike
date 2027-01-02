@@ -969,7 +969,7 @@ func _show_big_finish(result: Dictionary) -> void:
 					" or ".join(beds.slice(0, 2).map(func(bed): return Checkout.bed_name(bed)))])
 	if state.status == "playing" and Heat.nine_is_on(state.mode, state.thrown, state.score):
 		words.append("NINE DARTER ON: %d left, %d darts" % [state.score, 9 - state.thrown])
-	hud.flourish.tease("   ·   ".join(words))
+	hud.flourish.tease("     ".join(words))
 
 
 func _hop_charms(result: Dictionary, first_dart: bool) -> void:

@@ -3,6 +3,7 @@
 extends Control
 
 const Flourish := preload("res://ui/flourish.gd")
+const Lettering := preload("res://ui/lettering.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
@@ -475,11 +476,17 @@ func set_prompt(text: String) -> void:
 
 ## A line that rises and fades. `kind`: "", "bust", "mult" or "combo".
 func callout(text: String, kind: String = "") -> void:
-	var colour: Color = {"bust": DANGER, "mult": GOLD, "combo": WIN}.get(kind, TEXT)
-	var label := _text(text, 22 if kind == "combo" else 34, colour)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_constant_override("outline_size", 10)
-	label.add_theme_color_override("font_outline_color", VOID)
+	# Face colours, lit top and shaded bottom.
+	var faces: Array = {"bust": ["ffb0a0", "c8261c"], "mult": ["fff3c4", "e0982a"],
+		"combo": ["d8ffd0", "2f9a54"]}.get(kind, ["fffaf0", "c9b48a"])
+	var words := text.to_upper().replace("'", "’")
+	var px := 3.0 if kind == "combo" else 5.0
+	px = minf(px, px * 1100.0 / maxf(1.0, Lettering.width(words, px)))
+	var label := Control.new()
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.custom_minimum_size = Vector2(1280, px * Lettering.TALL + px + 8.0)
+	label.draw.connect(func():
+		Lettering.write(label, words, label.size / 2.0, px, Color(faces[0]), Color(faces[1])))
 	_callouts.add_child(label)
 	var tween := label.create_tween()
 	tween.tween_interval(1.0)

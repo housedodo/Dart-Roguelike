@@ -2,6 +2,8 @@
 ## nine-darter is on, and a short show when it lands. Drawn in chunky pixels.
 extends Control
 
+const Lettering := preload("res://ui/lettering.gd")
+
 const SCREEN := Vector2(1280, 720)
 const LENGTH := {"Big Fish": 2.2, "Shanghai": 2.4, "Nine Darter": 3.2}
 const GOLD := Color("f2c14e")
@@ -72,31 +74,33 @@ func _draw() -> void:
 
 
 func _banner() -> void:
-	var font := get_theme_default_font()
-	var wide := font.get_string_size(_teasing, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 60.0
-	var box := Rect2((SCREEN.x - wide) / 2.0, 50.0, wide, 32.0)
+	var words := _teasing.to_upper()
+	var px := 3.0
+	var wide := Lettering.width(words, px) + 44.0
+	var box := Rect2((SCREEN.x - wide) / 2.0, 50.0, wide, 40.0)
 	var beat := 0.5 + 0.5 * sin(_clock * 6.0)
-	draw_rect(box, INK)
-	draw_rect(box, Color(GOLD, 0.45 + 0.55 * beat), false, 3.0)
-	draw_string(font, box.position + Vector2(30, 22), _teasing, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GOLD)
+	# A raised plank with a lit top edge.
+	draw_rect(Rect2(box.position + Vector2(5, 5), box.size), Color(0, 0, 0, 0.4))
+	draw_rect(box, Color("4a2a18"))
+	draw_rect(Rect2(box.position, Vector2(wide, 4)), Color("8a5a34"))
+	draw_rect(Rect2(box.position + Vector2(0, 36), Vector2(wide, 4)), Color("26140c"))
+	draw_rect(box, Color(GOLD, 0.35 + 0.55 * beat), false, 2.0)
+	Lettering.write(self, words, box.get_center() - Vector2(1, 1), px, Color("fff3c4"), Color("e0982a"))
 	# A little dart at each end, nudging inwards.
 	for side in [-1.0, 1.0]:
 		var at := Vector2(box.get_center().x + side * (wide / 2.0 + 18.0 - beat * 6.0), box.get_center().y)
 		_dart(at, Vector2(-side, 0), 0.5)
 
 
-## The words, big, arriving with a bounce and fading at the end.
-func _title(words: String, colour: Color, y: float) -> void:
-	var font := get_theme_default_font()
-	var arrive := minf(1.0, _time / 0.35)
-	var size_now := int(76.0 * (arrive + sin(arrive * PI) * 0.25))
-	if size_now < 2:
-		return
+## The words in 3D, dropping in letter by letter, then rolling like a wave.
+func _title(words: String, top: Color, bottom: Color, y: float) -> void:
 	var fade := clampf((LENGTH[_show] - _time) / 0.4, 0.0, 1.0)
-	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now).x
-	var at := Vector2((SCREEN.x - wide) / 2.0, y)
-	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, 16, Color(INK, fade))
-	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, Color(colour, fade))
+	var pose := func(i: int) -> Vector2:
+		var t := clampf((_time - i * 0.045) / 0.28, 0.0, 1.0)
+		var wave := sin(_clock * 7.0 - i * 0.7) * 5.0 * t
+		# Lift above its place, and size.
+		return Vector2((1.0 - t) * -90.0 - sin(t * PI) * 14.0 + wave, t * (1.0 + sin(t * PI) * 0.35))
+	Lettering.write(self, words, Vector2(SCREEN.x / 2.0, y), 11.0, top, bottom, fade, pose)
 
 
 func _block(at: Vector2, colour: Color, w := 1.0, h := 1.0) -> void:
@@ -127,7 +131,7 @@ func _big_fish() -> void:
 				var speed := Vector2((i - 8.5) * 26.0, -260.0 - (i * 53) % 170)
 				_block(Vector2(splash[1], 660.0) + speed * age + Vector2(0, 520.0) * age * age,
 					Color("9fd4f0", 1.0 - age / 0.7), 1.5, 1.5)
-	_title("BIG FISH!", Color("9fe0ff"), 340.0)
+	_title("BIG FISH!", Color("dff6ff"), Color("2a7fc0"), 320.0)
 
 
 ## Red lanterns drift up and firecrackers go off.
@@ -154,7 +158,7 @@ func _shanghai() -> void:
 				for tail in 2:
 					_block(middle + way * (age - tail * 0.04) * (300.0 if i % 2 else 210.0) + Vector2(0, 160.0) * age * age,
 						Color(GOLD if (i + burst) % 3 else Color("ff5a30"), 1.0 - age / 0.6))
-	_title("SHANGHAI!", Color("ff5a3a"), 300.0)
+	_title("SHANGHAI!", Color("ffd27a"), Color("d0281c"), 270.0)
 
 
 ## Nine darts thud in one after another, then gold rains down.
@@ -179,7 +183,7 @@ func _nine_darter() -> void:
 			var y := -40.0 - (i * 71) % 300 + rain * (260.0 + (i * 31) % 240)
 			var colour: Color = [GOLD, Color("ff6a4a"), Color("7fd0a0"), Color("f2ead0")][i % 4]
 			_block(Vector2(x, y), Color(colour, fade), 1.0 + i % 2, 2.0 - i % 2)
-	_title("NINE DARTER!", GOLD, 250.0)
+	_title("NINE DARTER!", Color("fff6c0"), Color("d98a14"), 230.0)
 
 
 ## A dart whose point is towards \`way\`; \`big\` 1 is about 90 pixels long.

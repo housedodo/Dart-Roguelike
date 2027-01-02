@@ -13,6 +13,8 @@ const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
+const Lettering := preload("res://ui/lettering.gd")
+const Orders := preload("res://game/orders.gd")
 const Challenges := preload("res://game/challenges.gd")
 const Dart := preload("res://scene/dart.gd")
 
@@ -26,7 +28,7 @@ func _initialize() -> void:
 		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
-		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_drunk, test_seen_where_scored, test_big_finishes, test_finish_hints,
+		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_drunk, test_seen_where_scored, test_big_finishes, test_lettering, test_finish_hints,
 		test_hat_trick_limit,
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
@@ -156,6 +158,23 @@ func test_big_finishes() -> void:
 	check(s.thrown == 3 and Heat.nine_is_on(s.mode, s.thrown, s.score), "on for nine")
 	check(not Heat.nine_is_on("701", 3, 100) and not Heat.nine_is_on("501", 3, 400), "not on")
 	check(Heat.is_nine_darter("501", 9, true) and not Heat.is_nine_darter("501", 10, true), "nine darts")
+	finished += 1
+
+
+func test_lettering() -> void:
+	var said := ["Treble 20", "+12 gold", "Bust!", "Barkeep’s mercy", "Heat x1.5", "The spot is lit: x4",
+		"Next: 501, 27 darts, double out", "Hat Trick! +1 dart", "Big Fish ON: Outer bull"]
+	for id in Challenges.LIST:
+		said.append("%s: %s" % [Challenges.LIST[id].name, Challenges.LIST[id].text])
+	for id in Drinks.STATES:
+		said.append("%s. Steady now..." % Drinks.STATES[id])
+	for order in Orders.ORDERS:
+		said.append("%s +%dg" % [order.name, order.gold])
+	for words in said:
+		check(Lettering.can_write(words.to_upper()), "no letter missing from " + words)
+	for letter in Lettering.GLYPHS:
+		var rows: PackedStringArray = Lettering.GLYPHS[letter].split(" ")
+		check(rows.size() == Lettering.TALL and Array(rows).all(func(r): return r.length() == 5), "five by seven: " + letter)
 	finished += 1
 
 
