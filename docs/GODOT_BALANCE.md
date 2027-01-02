@@ -217,3 +217,34 @@ third with 9.
 
 A good player still wins all five in 84 to 93% of runs with any of these. A
 casual player almost never does.
+
+## Plain darts at the start
+
+Heat, streaks, the flashing spot and the chalked bonus became prizes. 2000 whole
+runs for each row; the numbers are the average player's share of runs that win
+all five games. The simulated player now knows what the new rules are worth.
+
+| Dart budgets | never shops | buys anything | no drinks | informed |
+|--------------|-------------|---------------|-----------|----------|
+| as they are  | 0.1         | 7.3           | 11.9      | 14.9     |
+| 10% more     | 1.6         | 23.1          | 27.3      | 33.0     |
+| 20% more     | 3.5         | 35.2          | 39.0      | 44.0     |
+| 35% more     | 10.4        | 55.3          | 57.9      | 60.1     |
+
+A casual player wins the first game in 46% of runs with today's budgets and 65%
+with 10% more (86% before the change).
+
+One thing at a time (501, game 4, average player, win rate 5.8% with nothing):
+Rum +34 (it brings Heat), Stout +23, Scrumpy +21, Heat +19, Hat Trick +12,
+Lucky Spot +10, Chalk +9, Spare Flights +9, Hot Streak +5.
+
+### Suggested change, not applied
+
+10% more darts, in `game/config.gd`:
+
+| Game    | as they are        | 10% more           |
+|---------|--------------------|--------------------|
+| 301     | 21, 15, 12, 12, 9  | 24, 18, 12, 12, 9  |
+| 501     | 30, 24, 21, 18, 15 | 33, 27, 24, 21, 18 |
+| 701     | 36, 30, 27, 24, 21 | 39, 33, 30, 27, 24 |
+| Cricket | 39, 33, 27, 24, 21 | 42, 36, 30, 27, 24 |
