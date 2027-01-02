@@ -98,6 +98,7 @@ func test_gold_bonus_adds_up() -> void:
 	var without: int = paid.call({})
 	check(without > 0 and paid.call({"tip": "nail"}) > without, "Lucky Nail pays")
 	check(paid.call({"flight": "parrot"}) > without, "Parrot pays")
+	finished += 1
 
 
 func test_beds() -> void:
