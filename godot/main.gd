@@ -9,6 +9,7 @@ const Upgrades := preload("res://game/upgrades.gd")
 const Checkout := preload("res://game/checkout.gd")
 const Heat := preload("res://game/heat.gd")
 const Orders := preload("res://game/orders.gd")
+const Guide := preload("res://ui/guide.gd")
 const Challenges := preload("res://game/challenges.gd")
 const Sum := preload("res://ui/sum.gd")
 const Prizes := preload("res://game/prizes.gd")
@@ -78,6 +79,10 @@ var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
 var drink := ""                 # what is in the glass for this game
 var drunk := 0                  # how drunk the last game left you
+var _page := 0                  # of the guide
+var _before_guide := ""         # the menu to go back to
+var _tip_on := ""               # the first-visit tip showing
+var _tips_seen := {}
 var parts_owned := []          # bought dart parts
 var build := {}                # slot -> the bought part fitted in it
 var offers := {}               # slot -> the three part ids on the wall
@@ -129,6 +134,7 @@ func _ready() -> void:
 	hud.dart_pressed.connect(pick_dart)
 	hud.reroll_pressed.connect(reroll_parts)
 	hud.cycle_pressed.connect(cycle_part)
+	hud.guide_pressed.connect(toggle_guide)
 	hud.leave_pressed.connect(leave_menu)
 	hud.mute_pressed.connect(toggle_mute)
 	hud.restart_pressed.connect(new_run)
@@ -294,13 +300,56 @@ func new_run() -> void:
 	_clear(prize_stuck)
 	prepare_stage()
 	_place_camera()
+	_show_title()
+
+
+func _show_title() -> void:
 	_show_screen("title", "Last Orders: 501", [
-		"Tonight: %s." % ", ".join(modes.map(func(m): return Config.MODES[m].title)),
-		"You start with plain darts. Heat, the lucky spot and other house rules are prizes to win.",
-		"From the second game on, the house sets a new challenge each time.",
-		"Walk with W A S D, look with the mouse, press E to use things.",
-		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
-		"Between games, win upgrades at the prize board on the right. Parts to build your dart are there too; the bar is on the left."], "Come in")
+		"Win five darts games in a row.",
+		"Between games, win bonuses and build your dart.",
+		"New here? Press H for a short guide."], "Play")
+
+
+## H: open the guide, or close it from any page.
+func toggle_guide() -> void:
+	if menu == "guide":
+		_close_guide()
+	elif menu in ["", "title"]:
+		_before_guide = menu
+		_page = 0
+		menu = "guide"
+		thrower.cancel()
+		hud.set_prompt("")
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		hud.show_guide(_page)
+		refresh()
+
+
+func _close_guide() -> void:
+	if _before_guide == "title":
+		_show_title()
+		refresh()
+	else:
+		close_menu()
+
+
+## The tip for a first visit, gone for good once you move on.
+func _show_tip() -> void:
+	var now := ""
+	if menu == "":
+		if view == "roam":
+			now = "walk"
+		elif spot == "prizes":
+			now = "prizes"
+		elif not started():
+			now = "line"
+	if menu != "":  # a screen is up: the tip waits behind it
+		hud.set_tip([])
+		return
+	if _tip_on and now != _tip_on:
+		_tips_seen[_tip_on] = true
+	_tip_on = "" if _tips_seen.has(now) else now
+	hud.set_tip(Guide.TIPS.get(_tip_on, []))
 
 
 ## Set up the game (also after buying, so upgrades apply before the first dart).
@@ -413,6 +462,7 @@ func refresh() -> void:
 	})
 	_show_view()
 	_show_finish()
+	_show_tip()
 	hud.set_muted(sfx.muted)
 	var thrown: int = state.budget - state.darts_left
 	var turn := maxi(1, ceili(thrown / 3.0) + (0 if state.visit.size() else 1))
@@ -470,11 +520,18 @@ func _show_screen(name: String, title: String, lines: Array, action: String) -> 
 	hud.set_prompt("")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.show_screen(title, lines, action)
+	_show_tip()
 
 
 ## Space, or the panel's main button.
 func leave_menu() -> void:
-	if menu == "over":
+	if menu == "guide":
+		_page += 1
+		if _page < Guide.PAGES.size():
+			hud.show_guide(_page)
+		else:
+			_close_guide()
+	elif menu == "over":
 		new_run()
 	elif menu != "":
 		close_menu()
@@ -493,13 +550,14 @@ func _prize_text(peg: int) -> Dictionary:
 	var u := Prizes.upgrade(prizes[peg].id)
 	var slot := Loadout.slot_of(u.id)
 	var level: int = owned.get(u.id, 0)
-	var what := "fits your free %s slot" % slot
+	var kind: String = Loadout.NAMES[slot]
+	var what := "you have room for it"
 	if level > 0:
 		what = "levels yours up to %d of %d" % [level + 1, u.max]
 	elif not Loadout.fits(owned, u.id):
-		what = "your %s is full: swap or keep" % ("charm shelf" if slot == "charm" else slot)
-	return {"name": u.name, "text": u.text, "note": "%s %s · %s" % [
-		Prizes.rarity(u).capitalize(), slot, what]}
+		var held := Loadout.fitted(owned, slot)
+		what = "slot full: you would drop %s" % (Prizes.upgrade(held[0]).name if held.size() == 1 else "one charm")
+	return {"name": u.name, "text": u.text, "note": "%s bonus · %s" % [kind, what]}
 
 
 func _mode_title() -> String:
@@ -701,13 +759,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				launch(thrower.release())
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.keycode
-		if key == KEY_M:
+		if key == KEY_H:
+			toggle_guide()
+		elif key == KEY_M:
 			toggle_mute()
 		elif key == KEY_N:
 			new_run()
 		elif menu != "":
 			if key == KEY_SPACE:
 				leave_menu()
+			elif key in [KEY_E, KEY_ESCAPE] and menu == "guide":
+				_close_guide()
 			elif key in [KEY_E, KEY_ESCAPE] and menu not in ["title", "over"]:
 				close_menu()
 			elif menu == "swap" and key >= KEY_1 and key <= KEY_3:

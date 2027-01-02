@@ -4,6 +4,7 @@ extends Control
 
 const Flourish := preload("res://ui/flourish.gd")
 const Lettering := preload("res://ui/lettering.gd")
+const Guide := preload("res://ui/guide.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
@@ -16,6 +17,7 @@ signal dart_pressed(index: int)
 signal reroll_pressed(row: int)
 signal cycle_pressed(row: int)
 signal leave_pressed
+signal guide_pressed          # open the guide, or skip the rest of it
 signal mute_pressed
 signal restart_pressed
 
@@ -57,6 +59,7 @@ var _mute: Button
 var _heat_box: PanelContainer
 var _heat_wanted := false
 var _heat: Label
+var _heat_help: Label
 var _heat_bar: ColorRect
 var _streak: Label
 var _house: Label
@@ -69,6 +72,9 @@ var _prize_box: PanelContainer
 var _prize_name: Label
 var _prize_line: Label
 var _prize_note: Label
+var _tip: PanelContainer
+var _tip_title: Label
+var _tip_text: Label
 var _prompt: PanelContainer
 var _prompt_text: Label
 var _callouts: VBoxContainer
@@ -147,6 +153,7 @@ func _ready() -> void:
 	_mute = _button("", func(): mute_pressed.emit())
 	dock.add_child(_mute)
 	dock.add_child(_button("New run [N]", func(): restart_pressed.emit()))
+	dock.add_child(_button("Help [H]", func(): guide_pressed.emit()))
 
 	_finish_box = _boxed(WOOD_DARK, BRASS_DEEP)
 	_finish = _text("Hold to aim, release to throw", 13, MUTED)
@@ -180,7 +187,8 @@ func _ready() -> void:
 	track.add_child(_heat_bar)
 	_streak = _text("", 12, WIN)
 	_house = _text("", 12, MUTED)
-	for node in [_heat, track, _streak, _house]:
+	_heat_help = _text("Trebles, doubles, bulls raise it.\nA miss puts it out.", 11, MUTED)
+	for node in [_heat, track, _heat_help, _streak, _house]:
 		warmth.add_child(node)
 	add_child(_heat_box)
 
@@ -254,6 +262,24 @@ func _ready() -> void:
 	add_child(_overlay)
 	_overlay.size = SCREEN
 
+	_tip = _boxed(Color("1d3326"), WIN)
+	_tip.position = Vector2(10, 530)
+	_tip.custom_minimum_size.x = 290
+	var words := VBoxContainer.new()
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	_tip.add_child(words)
+	_tip_title = _text("", 17, WIN)
+	_tip_text = _text("", 14, TEXT)
+	words.add_child(_tip_title)
+	words.add_child(_tip_text)
+	_tip.visible = false
+	add_child(_tip)
+
+
+## The finish panel sits under the Heat box, however tall that has grown.
+func _process(_delta: float) -> void:
+	_win.position.y = maxf(98.0, _heat_box.position.y + _heat_box.size.y + 10.0) if _heat_box.visible else 98.0
+
 
 # ---------- The running game ----------
 
@@ -281,26 +307,7 @@ func render(data: Dictionary) -> void:
 		var glass := _chip("Drinking: " + Drinks.DRINKS[data.drink].name, true, 14)
 		glass.size_flags_horizontal = SIZE_SHRINK_END
 		_perks.add_child(glass)
-	# What the dart is built from, then what is fitted to it.
-	for slot in Upgrades.PART_SLOTS:
-		if data.build.has(slot):
-			var bought := _chip(Upgrades.PARTS[data.build[slot]].name, true, 12)
-			bought.size_flags_horizontal = SIZE_SHRINK_END
-			_perks.add_child(bought)
-	# The dart, slot by slot.
-	for slot in Loadout.SLOTS:
-		var ids := Loadout.fitted(data.owned, slot)
-		# The house rules are not slots to fill, so only the ones won show.
-		for i in ids.size() if slot == "rule" else Loadout.ROOM[slot]:
-			var text := "%s: -" % Loadout.NAMES[slot]
-			if i < ids.size():
-				for u in Upgrades.UPGRADES:
-					if u.id == ids[i]:
-						var level: int = data.owned[u.id]
-						text = "%s: %s%s" % [Loadout.NAMES[slot], u.name, " %d" % level if level > 1 else ""]
-			var chip := _chip(text, i < ids.size(), 12)
-			chip.size_flags_horizontal = SIZE_SHRINK_END
-			_perks.add_child(chip)
+	_show_bonuses(data.owned, data.build)
 
 	for child in _visit.get_children():
 		_visit.remove_child(child)
@@ -310,6 +317,78 @@ func render(data: Dictionary) -> void:
 		var chip := _chip(data.visit[i] if thrown else "-", thrown, 16)
 		chip.custom_minimum_size.x = 80
 		_visit.add_child(chip)
+
+
+## Only what you have, and where there is still room.
+func _show_bonuses(owned: Dictionary, build: Dictionary) -> void:
+	var lines := []  # [text, size, colour]
+	var room := []
+	for slot in Loadout.SLOTS:
+		var ids := Loadout.fitted(owned, slot)
+		for id in ids:
+			for u in Upgrades.UPGRADES:
+				if u.id == id:
+					var level: int = owned[id]
+					lines.append(["%s: %s%s" % [Loadout.NAMES[slot], u.name, " %d" % level if level > 1 else ""], 13, GOLD])
+		var free: int = Loadout.ROOM[slot] - ids.size()
+		if free > 0 and slot != "rule":
+			room.append("%d %s" % [free, Loadout.NAMES[slot]] if free > 1 else Loadout.NAMES[slot])
+	var box := _boxed(BRASS_DEEP, BRASS)
+	box.size_flags_horizontal = SIZE_SHRINK_END
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 1)
+	box.add_child(rows)
+	rows.add_child(_text("BONUSES", 15, TEXT))
+	if lines.is_empty():
+		lines.append(["None yet. Win them at", 12, MUTED])
+		lines.append(["the prize board.", 12, MUTED])
+	if room:
+		lines.append(["Room for:", 12, MUTED])
+		lines.append([", ".join(room.slice(0, 3)), 12, MUTED])
+		if room.size() > 3:
+			lines.append([", ".join(room.slice(3)), 12, MUTED])
+	var bought := Upgrades.PART_SLOTS.filter(func(slot): return build.has(slot))
+	if bought:
+		lines.append(["YOUR DART", 15, TEXT])
+		for slot in bought:
+			lines.append([Upgrades.PARTS[build[slot]].name, 13, GOLD])
+	for line in lines:
+		rows.add_child(_text(line[0], line[1], line[2]))
+	_perks.add_child(box)
+
+
+## The card for a first visit, or nothing.
+func set_tip(tip: Array) -> void:
+	_tip.visible = not tip.is_empty()
+	if tip:
+		_tip_title.text = tip[0]
+		_tip_text.text = tip[1]
+		_tip.reset_size()
+
+
+## A page of the guide, with its way on.
+func show_guide(page: int) -> void:
+	var sheet: Dictionary = Guide.PAGES[page]
+	var rows := _panel(PARCHMENT, sheet.title, sheet.lines, 2)
+	if sheet.get("slots", false):
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 4)
+		rows[0].add_child(column)
+		for slot in Guide.SLOTS:
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 14)
+			column.add_child(line)
+			var name := _text(Loadout.NAMES[slot[0]], 18, GOLD)
+			name.custom_minimum_size.x = 100
+			var count := _text("x%s" % slot[1] if slot[1] != "all" else "all", 18, MUTED)
+			count.custom_minimum_size.x = 40
+			for label in [name, count, _text(slot[2], 17, TEXT)]:
+				line.add_child(label)
+	var last := page == Guide.PAGES.size() - 1
+	rows[1].add_child(_leave("Got it" if last else "Next  %d/%d" % [page + 1, Guide.PAGES.size()]))
+	if not last:
+		rows[1].add_child(_button("Skip [H]", func(): guide_pressed.emit()))
 
 
 ## What wins the game from here. `info`: darts (left this turn, 0 hides the
@@ -341,14 +420,14 @@ func show_finish(info: Dictionary) -> void:
 				TEXT if i == 0 else MUTED)
 			if row.how:
 				_win_line("    " + row.how, 12, MUTED)
-		_win_line("White on the board: throw there.", 12, MUTED)
+		_win_line("Throw at the white bed.", 12, MUTED)
 	elif info.pending:
 		_win_line("TO WIN: %d LEFT" % info.left, 16, GOLD)
 		_win_line("Working it out...", 13, MUTED)
 	else:
 		_win_line("%d LEFT" % info.left, 16, GOLD)
 		_win_line("No finish with %s." % darts, 13, TEXT)
-		_win_line("Score what you can.", 13, MUTED)
+		_win_line("Score as much as you can.", 13, MUTED)
 		if last:
 			_win_line(last, 12, MUTED)
 
@@ -360,6 +439,7 @@ func _win_line(text: String, size: int, colour: Color) -> void:
 ## Only what is in play shows; on a plain game the whole box is gone.
 func _show_heat(heat: float, streak: Dictionary, house: int, rules: Dictionary) -> void:
 	_heat.visible = rules.heat
+	_heat_help.visible = rules.heat
 	_heat_bar.get_parent().visible = rules.heat
 	_streak.visible = rules.streaks
 	_house.visible = rules.chalk
@@ -367,6 +447,8 @@ func _show_heat(heat: float, streak: Dictionary, house: int, rules: Dictionary) 
 	_heat_box.visible = _heat_wanted and _heat_box.visible
 	var colour := DANGER if heat >= 3.0 else TEXT
 	_heat.text = "Heat x%.1f" % heat
+	_heat.tooltip_text = ""
+	_house.tooltip_text = ""
 	_heat.add_theme_color_override("font_color", colour)
 	_heat_bar.size.x = 166.0 * (heat - 1.0) / 4.0
 	_heat_bar.color = DANGER if heat >= 3.0 else GOLD
@@ -384,6 +466,11 @@ func _show_orders(orders: Array) -> void:
 	for child in _orders.get_children():
 		_orders.remove_child(child)
 		child.queue_free()
+	if orders:
+		var heading := _text("BONUS GOLD if you hit:", 13, TEXT)
+		heading.add_theme_constant_override("outline_size", 6)
+		heading.add_theme_color_override("font_outline_color", VOID)
+		_orders.add_child(heading)
 	for order in orders:
 		var box := _boxed(BRASS_DEEP, BRASS)
 		var rows := VBoxContainer.new()
@@ -513,7 +600,7 @@ func show_screen(title: String, lines: Array, action: String) -> void:
 
 func show_darts(gold: int, owned: Array, build: Dictionary, offers: Dictionary, closed: bool) -> void:
 	var intro := "No changing your dart while a game is on." if closed \
-		else "You have %d gold. A part you buy is yours for the night." % gold
+		else "You have %d gold. These change your dart, on top of your bonuses." % gold
 	var rows := _panel(FELT_BLUE, "Build your dart", [intro], 2)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -572,19 +659,39 @@ func _dart_picture(id: String, least: Vector2) -> TextureRect:
 
 
 ## A won part whose slot is full: swap it for one of `held`, or keep them.
+## A bonus won for a full slot: the new one beside what is in the way.
 func show_swap(offered: Dictionary, held: Array) -> void:
-	var rows := _panel(FELT_GREEN, "%s: swap or keep?" % offered.name,
-		["%s: %s" % [offered.slot, offered.text], "Swapping throws the old part away, levels and all."], 2)
+	var one := held.size() == 1
+	var rows := _panel(FELT_GREEN, "Your %s slot is full" % offered.slot,
+		["You can carry %s %s bonus%s. Which do you keep?" % [
+			"one" if one else str(held.size()), offered.slot, "" if one else "es"],
+			"The one you give up is gone."], 2)
+	var fresh := _card(Vector2(230, 190), func():
+		if one:
+			swap_pressed.emit(0), true)
+	var body: VBoxContainer = fresh.get_child(0)
+	_card_line(body, "NEW PRIZE", 14, Color("1f6b3e"))
+	_card_line(body, offered.name, 20, WOOD_DARK)
+	_card_line(body, offered.text, 14, WOOD_DARK)
+	if one:
+		_card_line(body, "Click to take it [1]", 13, RED_INK)
+	rows[0].add_child(fresh)
+	var divider := _text("or" if one else "replaces\none of", 18, GOLD)
+	divider.size_flags_vertical = SIZE_SHRINK_CENTER
+	rows[0].add_child(divider)
 	for i in held.size():
 		var part: Dictionary = held[i]
-		var card := _card(Vector2(210, 200), func(): swap_pressed.emit(i))
-		var body: VBoxContainer = card.get_child(0)
-		_card_line(body, "Swap out [%d]" % (i + 1), 13, RED_INK)
-		_card_line(body, part.name, 20, WOOD_DARK)
-		_card_line(body, part.text, 14, WOOD_DARK)
-		_card_line(body, "Level %d of %d" % [part.level, part.max], 13, BRASS)
+		var card := _card(Vector2(230 if one else 190, 190),
+			func(): leave_pressed.emit() if one else swap_pressed.emit(i))
+		var mine: VBoxContainer = card.get_child(0)
+		_card_line(mine, "YOURS", 14, BRASS)
+		_card_line(mine, part.name, 20 if one else 17, WOOD_DARK)
+		_card_line(mine, part.text, 14 if one else 12, WOOD_DARK)
+		if part.max > 1:
+			_card_line(mine, "Level %d of %d" % [part.level, part.max], 12, BRASS)
+		_card_line(mine, "Click to keep it [Space]" if one else "Click to drop it [%d]" % (i + 1), 13, RED_INK)
 		rows[0].add_child(card)
-	rows[1].add_child(_leave("Keep what you have"))
+	rows[1].add_child(_leave("Keep what I have"))
 
 
 ## Keep the screen clear while leaning on the bar.

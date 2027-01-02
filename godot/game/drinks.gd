@@ -3,12 +3,12 @@ extends RefCounted
 
 const DRINKS := {
 	"ale": {"name": "Harbour Ale", "price": 8, "colour": "c8862a",
-		"text": "Wobble 20% less, random spread 10% more."},
-	"rum": {"name": "Spiced Rum", "price": 12, "colour": "8a2f1a", "text": "Brings Heat for the game, starting at x1.5."},
+		"text": "Steadier hand, but darts scatter a little more."},
+	"rum": {"name": "Spiced Rum", "price": 12, "colour": "8a2f1a", "text": "Heat: trebles, doubles and bulls multiply your score. Starts at x1.5."},
 	"coffee": {"name": "Black Coffee", "price": 10, "colour": "2a160c", "text": "Full focus lasts 2 seconds longer. Sobers you up."},
-	"stout": {"name": "Dockside Stout", "price": 12, "colour": "3a2216", "text": "Brings Heat for the game, and it never cools between turns."},
+	"stout": {"name": "Dockside Stout", "price": 12, "colour": "3a2216", "text": "Heat that never cools down between turns."},
 	"scrumpy": {"name": "Scrumpy", "price": 12, "colour": "d8b23a",
-		"text": "A spot lights for the second and third dart of a turn."},
+		"text": "A lit bed scores x4, on your 2nd and 3rd dart."},
 	"port": {"name": "Landlord’s Port", "price": 10, "colour": "6a1030", "text": "Gold orders pay double."},
 }
 

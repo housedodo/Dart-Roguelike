@@ -14,7 +14,9 @@ const SLOTS := {
 }
 const ROOM := {"rule": 4, "tip": 1, "barrel": 1, "shaft": 1, "flight": 1, "charm": 3}
 ## What each slot is called on screen.
-const NAMES := {"rule": "Rule", "tip": "Tip", "barrel": "Barrel", "shaft": "Shaft", "flight": "Flight", "charm": "Charm"}
+## (The dart's own tip, barrel and flight are bought parts, so the bonus slots
+## are named after what they do.)
+const NAMES := {"rule": "Rule", "tip": "Board", "barrel": "Hand", "shaft": "Scoring", "flight": "Trick", "charm": "Charm"}
 
 
 static func slot_of(id: String) -> String:

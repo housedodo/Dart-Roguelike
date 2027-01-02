@@ -62,6 +62,10 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   sobers you a step, Black Coffee two.
 - A banner says when a Big Fish, Shanghai or nine-darter is on and what it
   needs, and each has its own short animation (`ui/flourish.gd`).
+- For a first-time player: a four-page guide (H), a tip on the first visit to
+  the line and the prize board (`ui/guide.gd`), and a replace screen that puts
+  the new bonus beside yours. Prize bonuses are called Board, Hand, Scoring,
+  Trick and Charm, so they are not mistaken for dart parts.
 - On the bar and the table someone has left a half-drunk beer and a cigarette
   still smoking (`scene/leftovers.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at
