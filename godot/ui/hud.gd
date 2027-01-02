@@ -257,6 +257,12 @@ func render(data: Dictionary) -> void:
 		var glass := _chip("Drinking: " + Drinks.DRINKS[data.drink].name, true, 14)
 		glass.size_flags_horizontal = SIZE_SHRINK_END
 		_perks.add_child(glass)
+	# What the dart is built from, then what is fitted to it.
+	for slot in Upgrades.PART_SLOTS:
+		if data.build.has(slot):
+			var bought := _chip(Upgrades.PARTS[data.build[slot]].name, true, 12)
+			bought.size_flags_horizontal = SIZE_SHRINK_END
+			_perks.add_child(bought)
 	# The dart, slot by slot.
 	for slot in Loadout.SLOTS:
 		var ids := Loadout.fitted(data.owned, slot)
@@ -474,37 +480,51 @@ func show_screen(title: String, lines: Array, action: String) -> void:
 	rows[0].add_child(_leave(action))
 
 
-func show_darts(gold: int, owned: Array, equipped: String, closed: bool) -> void:
-	var intro := "No swapping darts while a game is on." if closed \
-		else "You have %d gold. Only the dart in your hand works its power." % gold
-	var rows := _panel(FELT_BLUE, "The Dart Wall", [intro], 2)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
-	rows[0].add_child(grid)
-	var ids := Upgrades.DARTS.keys()
+func show_darts(gold: int, owned: Array, build: Dictionary, closed: bool) -> void:
+	var intro := "No changing your dart while a game is on." if closed \
+		else "You have %d gold. A part you buy is yours for the night." % gold
+	var rows := _panel(FELT_BLUE, "Build your dart", [intro], 2)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	rows[0].add_child(column)
+	column.add_child(_dart_picture("yours", Vector2(300, 54)))
+	var ids := Upgrades.PARTS.keys()
+	var lines := {}
+	for slot in Upgrades.PART_SLOTS:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		var heading := _text(String(slot).to_upper(), 16, TEXT)
+		heading.custom_minimum_size.x = 70
+		line.add_child(heading)
+		column.add_child(line)
+		lines[slot] = line
 	for i in ids.size():
-		var dart: Dictionary = Upgrades.DARTS[ids[i]]
-		var mine: bool = ids[i] in owned
-		var status := "In your hand" if ids[i] == equipped else "Owned" if mine else "%d gold" % dart.price
-		var card := _card(Vector2(220, 208), func(): dart_pressed.emit(i), ids[i] == equipped)
+		var id: String = ids[i]
+		var part: Dictionary = Upgrades.PARTS[id]
+		var fitted: bool = build.get(part.slot, Upgrades.PLAIN[part.slot]) == id
+		var mine: bool = part.price == 0 or id in owned
+		var status := "On your dart" if fitted else "Owned" if mine else "%d gold" % part.price
+		var card := _card(Vector2(270, 142), func(): dart_pressed.emit(i), fitted)
 		var body: VBoxContainer = card.get_child(0)
-		_card_line(body, "[%d] %s" % [i + 1, dart.name], 15, WOOD_DARK)
-		var picture := TextureRect.new()
-		picture.texture = dart_images.get(ids[i])
-		picture.custom_minimum_size = Vector2(190, 42)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		picture.mouse_filter = MOUSE_FILTER_IGNORE
-		body.add_child(picture)
-		_card_line(body, dart.power, 14, RED_INK)
-		_card_line(body, dart.text, 13, WOOD_DARK)
+		body.add_theme_constant_override("separation", 1)
+		_card_line(body, "[%d] %s" % [i + 1, part.name], 15, WOOD_DARK)
+		body.add_child(_dart_picture(id, Vector2(240, 32)))
+		_card_line(body, part.text, 12, WOOD_DARK)
 		_card_line(body, status, 13, BRASS)
-		card.disabled = closed or (not mine and gold < dart.price)
-		grid.add_child(card)
+		card.disabled = closed or (not mine and gold < part.price)
+		lines[part.slot].add_child(card)
 	rows[1].add_child(_leave("Back"))
+
+
+func _dart_picture(id: String, least: Vector2) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = dart_images.get(id)
+	picture.custom_minimum_size = least
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	picture.mouse_filter = MOUSE_FILTER_IGNORE
+	return picture
 
 
 ## A won part whose slot is full: swap it for one of `held`, or keep them.

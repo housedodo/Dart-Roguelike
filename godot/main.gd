@@ -74,8 +74,9 @@ var charms: Node3D
 var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
 var drink := ""                 # what is in the glass for this game
-var darts_owned := ["house"]
-var equipped := "house"
+var parts_owned := []          # bought dart parts
+var build := {}                # slot -> the bought part fitted in it
+var _preview: SubViewport      # the dart as built, for the dart wall
 var stuck: Array[Node3D] = []  # darts in the board this visit
 var prize_stuck: Array[Node3D] = []
 var flight := {}               # the dart in the air, or empty
@@ -126,27 +127,46 @@ func _ready() -> void:
 	_draw_dart_images()
 
 
-## Small pictures of each dart for the dart wall, rendered once.
+## A small picture of each part on an otherwise plain dart, rendered once, and
+## one of your own dart that is redrawn as you change it.
 func _draw_dart_images() -> void:
-	for id in Upgrades.DARTS:
-		var viewport := SubViewport.new()
-		viewport.own_world_3d = true
-		viewport.transparent_bg = true
-		viewport.size = Vector2i(95, 21)
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		add_child(viewport)
-		var view_camera := Camera3D.new()
-		view_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		view_camera.size = 0.19
-		view_camera.keep_aspect = Camera3D.KEEP_WIDTH
-		viewport.add_child(view_camera)
-		view_camera.look_at_from_position(Vector3(1.0, 0.25, 0.08), Vector3(0.0, 0.0, 0.08))
-		var light := DirectionalLight3D.new()
-		light.rotation = Vector3(-0.7, 1.2, 0.0)
-		light.light_energy = 1.6
-		viewport.add_child(light)
-		viewport.add_child(Dart.create(id))
+	for id in Upgrades.PARTS:
+		var viewport := _dart_viewport(Vector2i(95, 21))
+		viewport.add_child(Dart.create({Upgrades.PARTS[id].slot: id}))
 		hud.dart_images[id] = viewport.get_texture()
+	_preview = _dart_viewport(Vector2i(150, 33))
+	_preview.add_child(Dart.create())
+	hud.dart_images["yours"] = _preview.get_texture()
+
+
+func _dart_viewport(pixels: Vector2i) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.size = pixels
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(viewport)
+	var view_camera := Camera3D.new()
+	view_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	view_camera.size = 0.19
+	view_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	viewport.add_child(view_camera)
+	view_camera.look_at_from_position(Vector3(1.0, 0.25, 0.08), Vector3(0.0, 0.0, 0.08))
+	var light := DirectionalLight3D.new()
+	light.rotation = Vector3(-0.7, 1.2, 0.0)
+	light.light_energy = 1.6
+	viewport.add_child(light)
+	return viewport
+
+
+func _redraw_preview() -> void:
+	if not _preview:
+		return
+	var old := _preview.get_child(_preview.get_child_count() - 1)
+	_preview.remove_child(old)
+	old.queue_free()
+	_preview.add_child(Dart.create(build, owned))
+	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _build_room() -> void:
@@ -250,8 +270,8 @@ func new_run() -> void:
 	bar.clear()
 	bar_blend = 0.0
 	spot = "darts"
-	darts_owned = ["house"]
-	equipped = "house"
+	parts_owned = []
+	build = {}
 	view = "roam"
 	blend = 0.0
 	player.reset()
@@ -265,7 +285,7 @@ func new_run() -> void:
 		"You start with plain darts. Heat, the lucky spot and other house rules are prizes to win.",
 		"Walk with W A S D, look with the mouse, press E to use things.",
 		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
-		"Between games, win upgrades at the prize board on the right. Darts are there too; the bar is on the left."], "Come in")
+		"Between games, win upgrades at the prize board on the right. Parts to build your dart are there too; the bar is on the left."], "Come in")
 
 
 ## Set up the game (also after buying, so upgrades apply before the first dart).
@@ -276,12 +296,13 @@ func prepare_stage() -> void:
 		flight = {}
 	clear_darts()
 	# Buying something must not reroll the orders.
-	state = Rules.new_stage(stage_index, owned, {"dart": equipped, "purse": gold,
+	state = Rules.new_stage(stage_index, owned, {"build": build, "purse": gold,
 		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders), "drink": drink})
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
 	hud.show_sum([])
-	hand.set_dart(equipped, owned)
+	hand.set_dart(build, owned)
+	_redraw_preview()
 	charms.set_charms(Loadout.fitted(owned, "charm"))
 	charms.set_drink(drink)
 	tin.set_parts(owned)
@@ -367,7 +388,7 @@ func refresh() -> void:
 		"score": "%d marks" % state.score if cricket else str(state.score),
 		"darts": "%d darts - %s" % [state.darts_left, rule],
 		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "finish": _finish_info(),
-		"heat": state.heat, "streak": state.streak, "house": state.house, "rules": state.mods,
+		"heat": state.heat, "streak": state.streak, "house": state.house, "rules": state.mods, "build": build,
 		"orders": state.orders,
 	})
 	_show_view()
@@ -379,7 +400,7 @@ func refresh() -> void:
 		state.darts_left, state.double_out, state.cricket)
 	match menu:
 		"darts":
-			hud.show_darts(gold, darts_owned, equipped, started())
+			hud.show_darts(gold, parts_owned, build, started())
 		"bar":
 			if bar_blend >= 1.0:  # the words go up once the eye is on the board
 				var corners: Array = bar.board_corners().map(camera.unproject_position)
@@ -662,7 +683,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				swap_part(key - KEY_1)
 			elif menu == "bar" and key >= KEY_1 and key <= KEY_6:
 				buy_drink(key - KEY_1)
-			elif menu == "darts" and key >= KEY_1 and key <= KEY_7:
+			elif menu == "darts" and key >= KEY_1 and key <= KEY_9:
 				pick_dart(key - KEY_1)
 		elif key == KEY_E:
 			interact()
@@ -694,19 +715,23 @@ func can_throw() -> bool:
 	return view == "line" and menu == "" and ready and flight.is_empty() and not _after.is_valid()
 
 
-## Buy the dart if it is not yours yet, and take it in hand.
+## Buy the part if it is not yours yet, and fit it to your dart.
 func pick_dart(i: int) -> void:
-	var ids := Upgrades.DARTS.keys()
+	var ids := Upgrades.PARTS.keys()
 	if started() or i >= ids.size():
 		return
 	var id: String = ids[i]
-	if id not in darts_owned:
-		if gold < Upgrades.DARTS[id].price:
+	var part: Dictionary = Upgrades.PARTS[id]
+	if part.price > 0 and id not in parts_owned:
+		if gold < part.price:
 			return
-		gold -= Upgrades.DARTS[id].price
-		darts_owned.append(id)
+		gold -= part.price
+		parts_owned.append(id)
 		sfx.play("buy")
-	equipped = id
+	if part.price > 0:
+		build[part.slot] = id
+	else:
+		build.erase(part.slot)
 	prepare_stage()
 
 
@@ -727,7 +752,7 @@ func buy_drink(i: int) -> void:
 ## A drink lasts for the game, so the prize board is thrown at without it.
 func _hand_here() -> Dictionary:
 	if spot == "prizes":
-		var mods := Upgrades.mods_for(owned, equipped)
+		var mods := Upgrades.mods_for(owned, build)
 		return {"sway": mods.sway, "scatter": mods.scatter, "hold_time": mods.hold_time}
 	return Rules.hand_mods(state)
 
@@ -737,7 +762,7 @@ func _hand_here() -> Dictionary:
 func launch(impact: Vector2) -> void:
 	hand.flick()
 	sfx.play("throw")
-	var dart := Dart.create(equipped, owned)
+	var dart := Dart.create(build, owned)
 	var target: Node3D = prize_board if spot == "prizes" else board
 	var depth: float = prize_board.surface_z(prizes, impact.x, impact.y) if spot == "prizes" \
 		else board.surface_z(impact.x, impact.y)

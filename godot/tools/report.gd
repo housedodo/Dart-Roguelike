@@ -15,10 +15,10 @@ const Loadout := preload("res://game/loadout.gd")
 const Sim := preload("res://tools/sim.gd")
 
 const SKILL := {"casual": 22.0, "average": 14.0, "good": 9.0}
-const STRATEGIES := ["never shops", "buys anything", "no drinks", "informed"]
+const STRATEGIES := ["never shops", "buys anything", "no drinks", "no parts", "informed"]
 const PURSE := 24  # gold held, so Heavy Purse has something to weigh
 ## The only cases whose gold is worth counting.
-const EARNERS := ["nothing", "coinPurse", "liveBait", "bounty", "trophy", "dart corsair", "drink port", "drink rum"]
+const EARNERS := ["nothing", "coinPurse", "liveBait", "bounty", "trophy", "part corsair", "drink port", "drink rum"]
 
 var sim := Sim.new()
 var games := 5000
@@ -74,9 +74,9 @@ func _cases() -> Array:
 	var out := [["nothing", {}]]
 	for u in Upgrades.UPGRADES:
 		out.append([u.id, {"owned": {u.id: 1}}])
-	for id in Upgrades.DARTS:
-		if id != "house":
-			out.append(["dart " + id, {"dart": id}])
+	for id in Upgrades.PARTS:
+		if Upgrades.PARTS[id].price > 0:
+			out.append(["part " + id, {"build": {Upgrades.PARTS[id].slot: id}}])
 	for id in Drinks.DRINKS:
 		out.append(["drink " + id, {"drink": id}])
 	return out

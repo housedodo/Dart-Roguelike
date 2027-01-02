@@ -113,11 +113,11 @@ func _aim(s: Dictionary, chase: bool, route: String) -> Dictionary:
 ## each thrown at the prize `want` rates highest for its chance of a hit, with
 ## the usual spread. Changes `owned` and `prizes`; returns the gold left and
 ## the ids won.
-func visit_stall(prizes: Array, owned: Dictionary, gold: int, dart: String, sigma: float,
+func visit_stall(prizes: Array, owned: Dictionary, gold: int, build: Dictionary, sigma: float,
 		want: Callable, refill := true) -> Dictionary:
 	var out := {"gold": gold, "won": [], "sets": 0, "refunds": 0}
 	while out.gold >= Prizes.PRICE:
-		var hand: Dictionary = Upgrades.mods_for(owned, dart)
+		var hand: Dictionary = Upgrades.mods_for(owned, build)
 		var spread: float = sigma * (maxf(0.5, hand.sway) + maxf(0.4, hand.scatter)) / 2.0
 		var best := _wanted(prizes, owned, spread, want)
 		if best < 0:
@@ -185,6 +185,8 @@ const INFORMED := {"heat": 19.3, "hatTrick": 11.9, "spot": 10.1, "chalk": 9.2, "
 	"onARoll": 6.8, "magnet": 6.3, "streaks": 5.1, "headStart": 4.3, "wideTreble": 4.0, "lastOrders": 3.9,
 	"heavyPurse": 3.8, "brassTreble": 3.0, "heavyBarrel": 2.8, "steady": 2.5, "hotHand": 2.3, "bigBoard": 2.3,
 	"wideDouble": 1.7, "masterKey": 1.7, "neighbourly": 1.4, "scenic": 1.4}
+## The same for dart parts, best first.
+const INFORMED_PARTS := ["harpoon", "bottle", "gull", "captain", "kraken"]
 const INFORMED_DRINKS := ["rum", "stout", "scrumpy", "ale"]  # best first
 
 
@@ -201,14 +203,27 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 	var modes := Config.roll_modes(random)
 	var house := Heat.roll_house_bonus(random)
 	var out := {"reached": 0, "won": {}, "drinks": {}, "sets": 0, "refunds": 0, "gold_after_first": -1,
-		"parts_first_visit": 0, "owned": {}}
+		"parts_first_visit": 0, "parts_bought": 0, "owned": {}}
 	for stage in Config.STAGES.size():
 		var drink := ""
 		if stage and strategy != "never shops":
 			var first: bool = stage == 1
 			if first:
 				out.gold_after_first = state.gold
-			var visit := visit_stall(state.prizes, state.owned, state.gold, "house", sigma, want)
+			# One part for an empty slot each time, before the prize board.
+			if strategy != "no parts":
+				var wanted: Array = INFORMED_PARTS
+				if strategy == "buys anything":
+					var all: Array = Upgrades.PARTS.keys().filter(func(id): return Upgrades.PARTS[id].price > 0)
+					wanted = [all[int(random() * all.size())]]
+				for id in wanted:
+					var part: Dictionary = Upgrades.PARTS[id]
+					if not state.build.has(part.slot) and state.gold >= part.price:
+						state.gold -= part.price
+						state.build[part.slot] = id
+						out.parts_bought += 1
+						break
+			var visit := visit_stall(state.prizes, state.owned, state.gold, state.build, sigma, want)
 			state.gold = visit.gold
 			out.sets += visit.sets
 			out.refunds += visit.refunds
@@ -228,7 +243,7 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 						out.drinks[id] = out.drinks.get(id, 0) + 1
 						break
 		var r := play_game(stage, {"mode": modes[stage], "owned": state.owned, "purse": state.gold,
-			"house": house, "sigma": sigma, "drink": drink})
+			"house": house, "sigma": sigma, "drink": drink, "build": state.build})
 		state.gold += r.gold
 		if not r.won:
 			break
@@ -237,11 +252,11 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 	return out
 
 
-## Options: mode, owned, dart, purse, sigma, house, classic, chase, route, drink.
+## Options: mode, owned, build, purse, sigma, house, classic, chase, route, drink.
 func play_game(index: int, options: Dictionary) -> Dictionary:
 	var house: int = options.house if options.has("house") else Heat.roll_house_bonus(random)
 	var s := Rules.new_stage(index, options.get("owned", {}), {
-		"mode": options.get("mode", "501"), "dart": options.get("dart", "house"),
+		"mode": options.get("mode", "501"), "build": options.get("build", {}),
 		"purse": options.get("purse", 0), "house": house,
 		"classic": options.get("classic", false), "rng": random, "drink": options.get("drink", ""),
 	})

@@ -14,13 +14,13 @@ const HAT_TRICK_LIMIT := 3
 const CELLAR := [2, 3, 4, 6, 7]
 
 
-## Options: dart, purse, mode, house, rng, classic, orders, drink. `classic` turns off
+## Options: build, purse, mode, house, rng, classic, orders, drink. `classic` turns off
 ## Heat, streaks, the flashing spot and gold orders. `rng` returns 0 up to 1.
 static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
 	var stage: Dictionary = Config.STAGES[index]
 	var mode: String = options.get("mode", "501")
 	var game: Dictionary = Config.MODES[mode]
-	var mods := Upgrades.mods_for(owned, options.get("dart", "house"))
+	var mods := Upgrades.mods_for(owned, options.get("build", {}))
 	var drink: String = options.get("drink", "")
 	Drinks.apply(mods, drink)
 	var rng: Callable = options.get("rng", Callable())

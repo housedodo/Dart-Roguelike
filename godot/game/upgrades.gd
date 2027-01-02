@@ -1,4 +1,4 @@
-## Upgrades and dart powers. Numbers in `mods` ADD to the base value; booleans
+## Upgrades and dart parts. Numbers in `mods` ADD to the base value; booleans
 ## switch on. Mirrors src/game/upgrades.js and src/game/dartEffects.js.
 extends RefCounted
 
@@ -92,26 +92,32 @@ const UPGRADES := [
 		"mods": {"underdog": 25}},
 ]
 
-## Only the dart in your hand counts. Listed in dart wall order.
-const DARTS := {
-	"house": {"name": "House Dart", "price": 0, "power": "None",
-		"text": "An honest dart. No tricks.", "mods": {}},
-	"corsair": {"name": "Corsair", "price": 25, "power": "Plunder",
-		"text": "Trebles and doubles pay +2 gold.", "mods": {"plunder": 2}},
-	"gull": {"name": "Gull Feather", "price": 40, "power": "Tailwind",
-		"text": "Each dart of a turn wobbles 15% less than the one before.", "mods": {"tailwind": 0.15}},
-	"harpoon": {"name": "Harpoon", "price": 50, "power": "Reel In",
+## The dart is built from a tip, a barrel and a flight, bought at the dart wall
+## and kept for the run. Only the three in your hand count. Listed row by row.
+const PART_SLOTS := ["tip", "barrel", "flight"]
+const PARTS := {
+	"plainTip": {"slot": "tip", "name": "Plain Point", "price": 0, "text": "An honest point.", "mods": {}},
+	"harpoon": {"slot": "tip", "name": "Harpoon Barb", "price": 35,
 		"text": "Darts within 3mm of the double ring are pulled in.", "mods": {"double_magnet": 3.0}},
-	"bottle": {"name": "Bottle Glass", "price": 45, "power": "Glass Cannon",
+	"corsair": {"slot": "tip", "name": "Corsair Hook", "price": 15,
+		"text": "Trebles and doubles pay +2 gold.", "mods": {"plunder": 2}},
+	"plainBarrel": {"slot": "barrel", "name": "Brass Barrel", "price": 0, "text": "Plain brass.", "mods": {}},
+	"bottle": {"slot": "barrel", "name": "Bottle Glass", "price": 25,
 		"text": "Every dart scores +15%, but spreads 15% more.", "mods": {"all_bonus": 0.15, "scatter": 0.15}},
-	"kraken": {"name": "Kraken", "price": 60, "power": "Tentacles",
-		"text": "Next-door numbers count as the same number, and score +5.", "mods": {"tentacles": true}},
-	"captain": {"name": "Captain’s Gold", "price": 70, "power": "Royal Seal",
+	"captain": {"slot": "barrel", "name": "Captain’s Gold", "price": 35,
 		"text": "Trebles +10%. The bonus limit rises from x1.5 to x1.75.", "mods": {"royal": 0.1, "cap": 0.25}},
+	"plainFlight": {"slot": "flight", "name": "Red Flight", "price": 0, "text": "It flies straight enough.", "mods": {}},
+	"gull": {"slot": "flight", "name": "Gull Feather", "price": 20,
+		"text": "Each dart of a turn wobbles 15% less than the one before.", "mods": {"tailwind": 0.15}},
+	"kraken": {"slot": "flight", "name": "Kraken", "price": 30,
+		"text": "Next-door numbers count as the same number, and score +5.", "mods": {"tentacles": true}},
 }
+## What the house lends you, slot by slot.
+const PLAIN := {"tip": "plainTip", "barrel": "plainBarrel", "flight": "plainFlight"}
 
 
-static func mods_for(owned: Dictionary = {}, dart: String = "house") -> Dictionary:
+## `build` maps a slot to the bought part in it; a missing slot is plain.
+static func mods_for(owned: Dictionary = {}, build: Dictionary = {}) -> Dictionary:
 	var mods := {
 		"board_size": 0.0, "treble_width": 0.0, "double_width": 0.0, "bull_size": 0.0, "magnet": 0.0,
 		"sway": 1.0, "scatter": 1.0, "hold_time": 0.0,
@@ -128,7 +134,8 @@ static func mods_for(owned: Dictionary = {}, dart: String = "house") -> Dictiona
 	for upgrade in UPGRADES:
 		for i in owned.get(upgrade.id, 0):
 			_apply(mods, upgrade.mods)
-	_apply(mods, DARTS[dart].mods)
+	for id in build.values():
+		_apply(mods, PARTS[id].mods)
 	return mods
 
 

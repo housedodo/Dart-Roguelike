@@ -347,7 +347,7 @@ func _bar() -> void:
 	_light(-2.25, 2.35, bar_z, 0.9, 3.2)
 
 
-## The six darts for sale, each on two pegs.
+## The six parts for sale, each shown on a dart on two pegs.
 func _dart_wall() -> void:
 	var dart_z := 1.55
 	_box(0.06, 1.0, 1.3, MID, 2.92, 1.55, dart_z)
@@ -357,11 +357,12 @@ func _dart_wall() -> void:
 		var z := dart_z - 0.3 + (i % 2) * 0.6
 		for dz in [-0.17, 0.14]:
 			_box(0.06, 0.018, 0.018, BRASS, 2.85, y - 0.03, z + dz)
-		var dart := Dart.create(Upgrades.DARTS.keys()[i + 1])
+		var id: String = Upgrades.PARTS.keys().filter(func(p): return Upgrades.PARTS[p].price > 0)[i]
+		var dart := Dart.create({Upgrades.PARTS[id].slot: id})
 		dart.scale = Vector3.ONE * 2.7
 		dart.position = Vector3(2.8, y, z - 0.24)
 		add_child(dart)
-	_sign("DARTS", 2.9, 2.25, dart_z, -PI / 2.0)
+	_sign("PARTS", 2.9, 2.25, dart_z, -PI / 2.0)
 	_light(2.35, 2.2, dart_z, 0.65, 2.6, Color("ffc070"))
 	_solid(2.9, dart_z, 0.2, 1.3)
 

@@ -20,7 +20,7 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
   flight (`scene/`).
 - A walkable pub with first-person movement, the step up to the line and the
   prize booth (`scene/tavern.gd`, `scene/player.gd`, `main.gd`).
-- The dart wall with all seven darts.
+- The dart wall.
 - The throwing hand, the score chalkboard and the pixel look.
 - Synthesised sound effects, with M to mute (`game/sfx.gd`).
 - Menus and the score box (`ui/hud.gd`).
@@ -49,6 +49,8 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
 - A run starts as plain darts. Heat, streaks, the flashing spot and the chalked
   flat bonus are four rules won at the prize board (`Upgrades.RULES`). They take
   no dart slot. Rum and stout bring Heat for a game, and scrumpy the spot.
+- The web version's seven finished darts are split into parts: a tip, barrel and
+  flight bought at the dart wall and combined (`Upgrades.PARTS`).
 - Six drinks, each poured from its tap, bottle or the coffee machine
   (`game/drinks.gd`, `scene/bar.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at

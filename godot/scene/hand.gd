@@ -75,15 +75,15 @@ func _ready() -> void:
 		light.look_at_from_position(lamp[0], Vector3.ZERO)
 
 	_build_hand()
-	set_dart("house")
+	set_dart({})
 	viewport.add_child(_rig)
 
 
-func set_dart(id: String, owned: Dictionary = {}) -> void:
+func set_dart(build: Dictionary, owned: Dictionary = {}) -> void:
 	if _held:
 		_rig.remove_child(_held)
 		_held.queue_free()
-	_held = Dart.create(id, owned)
+	_held = Dart.create(build, owned)
 	_held.scale = Vector3.ONE * 1.08
 	_held.position = GRIP
 	_held.rotation = Vector3(0.04, 0.05, 0.0)

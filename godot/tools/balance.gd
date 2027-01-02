@@ -142,8 +142,8 @@ func _single() -> void:
 	for row in solo:
 		print("  %-17s %2dg  %4s  %+d" % [row[0], row[1], _pct(row[2]), roundi((row[2] - base) * 100.0)])
 	var darts := []
-	for id in Upgrades.DARTS:
-		darts.append("%s %s" % [id, _pct(_win_rate(3, {"dart": id}))])
+	for id in Upgrades.PARTS:
+		darts.append("%s %s" % [id, _pct(_win_rate(3, {"build": {Upgrades.PARTS[id].slot: id}}))])
 	print("  darts: " + ", ".join(darts))
 
 

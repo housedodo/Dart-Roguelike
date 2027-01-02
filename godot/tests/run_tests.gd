@@ -200,7 +200,7 @@ func test_combo_cap() -> void:
 
 
 func test_royal_seal() -> void:
-	var s := plain(0, {"lastOrders": 2, "onARoll": 2}, {"dart": "captain"})
+	var s := plain(0, {"lastOrders": 2, "onARoll": 2}, {"build": {"barrel": "captain"}})
 	check(play(s, repeat([20, "treble"], 3))[2].points == 105, "raised limit")
 	finished += 1
 
@@ -210,7 +210,7 @@ func test_neighbours() -> void:
 	check(play(one, [[20, "single"], [1, "single"]])[1].points == 1, "neighbour bonus")
 	var two := plain(0, {"neighbourly": 2})
 	check(play(two, [[1, "single"], [20, "single"]])[1].points == 26, "stacked neighbour bonus")
-	var k := plain(0, {"onARoll": 1, "hatTrick": 1}, {"dart": "kraken"})
+	var k := plain(0, {"onARoll": 1, "hatTrick": 1}, {"build": {"flight": "kraken"}})
 	var before: int = k.darts_left
 	var r := play(k, [[20, "single"], [1, "single"], [20, "single"]])
 	check(r[1].points == 6, "tentacles points")
@@ -225,17 +225,23 @@ func test_heavy_purse() -> void:
 
 
 func test_dart_powers() -> void:
-	check(play(plain(0, {}, {"dart": "corsair"}), [[20, "double"]])[0].gold == 3, "plunder")
-	var h := Board.geometry(Upgrades.mods_for({}, "harpoon"))
+	check(play(plain(0, {}, {"build": {"tip": "corsair"}}), [[20, "double"]])[0].gold == 3, "plunder")
+	var h := Board.geometry(Upgrades.mods_for({}, {"tip": "harpoon"}))
 	check(Board.score_at(0, h.double_in - 2, h).ring == "double", "reel in, inside")
 	check(Board.score_at(0, h.double_out + 2, h).ring == "double", "reel in, outside")
 	check(Board.score_at(0, h.double_out + 4, h).ring == "miss", "reel in, too far")
-	var b := plain(0, {}, {"dart": "bottle"})
+	var b := plain(0, {}, {"build": {"barrel": "bottle"}})
 	check(play(b, [[20, "treble"]])[0].points == 69, "glass cannon")
 	check(Rules.hand_mods(b).scatter > 1.0, "glass cannon spreads")
-	var t := plain(0, {}, {"dart": "gull"})
+	var t := plain(0, {}, {"build": {"flight": "gull"}})
 	play(t, [[20, "single"], [20, "single"]])
 	check(absf(Rules.hand_mods(t).sway - 0.7) < 1e-9, "tailwind")
+	var all := Upgrades.mods_for({}, {"tip": "harpoon", "barrel": "bottle", "flight": "gull"})
+	check(all.double_magnet == 3.0 and all.all_bonus > 0.0 and all.tailwind > 0.0, "three parts work together")
+	for slot in Upgrades.PART_SLOTS:
+		var plain_part: Dictionary = Upgrades.PARTS[Upgrades.PLAIN[slot]]
+		check(plain_part.slot == slot and plain_part.price == 0, "a free plain " + slot)
+		check(Upgrades.PARTS.values().filter(func(p): return p.slot == slot).size() == 3, "three to a row: " + slot)
 	finished += 1
 
 
@@ -513,8 +519,8 @@ func test_sum_adds_up() -> void:
 		for u in Upgrades.UPGRADES:
 			if rng.call() < 0.3:
 				owned[u.id] = 1
-		var dart: String = ["house", "kraken", "bottle", "captain"][game % 4]
-		var s := Rules.new_stage(game % 5, owned, {"mode": "701", "dart": dart, "house": 1 + game % 5, "rng": rng})
+		var build: Dictionary = [{}, {"flight": "kraken"}, {"barrel": "bottle"}, {"barrel": "captain"}][game % 4]
+		var s := Rules.new_stage(game % 5, owned, {"mode": "701", "build": build, "house": 1 + game % 5, "rng": rng})
 		var board := Board.geometry(s.mods)
 		while s.status == "playing":
 			# Cluster the throws high on the board so streaks and events happen.
