@@ -46,6 +46,9 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
 - A "to win" panel at the line: the beds to hit, what each will score with
   bonuses and Heat, and a white mark on the first. It looks past 170. The mouse
   pointer is hidden there.
+- A run starts as plain darts. Heat, streaks, the flashing spot and the chalked
+  flat bonus are four rules won at the prize board (`Upgrades.RULES`). They take
+  no dart slot. Rum and stout bring Heat for a game, and scrumpy the spot.
 - Six drinks, each poured from its tap, bottle or the coffee machine
   (`game/drinks.gd`, `scene/bar.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at

@@ -48,6 +48,7 @@ var _win_rows: VBoxContainer
 var _win_wanted := false
 var _mute: Button
 var _heat_box: PanelContainer
+var _heat_wanted := false
 var _heat: Label
 var _heat_bar: ColorRect
 var _streak: Label
@@ -246,7 +247,7 @@ func render(data: Dictionary) -> void:
 	_darts.text = data.darts
 	_gold.text = "%d gold" % data.gold
 	show_finish(data.finish)
-	_show_heat(data.heat, data.streak, data.house)
+	_show_heat(data.heat, data.streak, data.house, data.rules)
 	_show_orders(data.orders)
 
 	for child in _perks.get_children():
@@ -259,7 +260,8 @@ func render(data: Dictionary) -> void:
 	# The dart, slot by slot.
 	for slot in Loadout.SLOTS:
 		var ids := Loadout.fitted(data.owned, slot)
-		for i in Loadout.ROOM[slot]:
+		# The house rules are not slots to fill, so only the ones won show.
+		for i in ids.size() if slot == "rule" else Loadout.ROOM[slot]:
 			var text := "%s: -" % Loadout.NAMES[slot]
 			if i < ids.size():
 				for u in Upgrades.UPGRADES:
@@ -325,7 +327,14 @@ func _win_line(text: String, size: int, colour: Color) -> void:
 	_win_rows.add_child(_text(text, size, colour))
 
 
-func _show_heat(heat: float, streak: Dictionary, house: int) -> void:
+## Only what is in play shows; on a plain game the whole box is gone.
+func _show_heat(heat: float, streak: Dictionary, house: int, rules: Dictionary) -> void:
+	_heat.visible = rules.heat
+	_heat_bar.get_parent().visible = rules.heat
+	_streak.visible = rules.streaks
+	_house.visible = rules.chalk
+	_heat_wanted = rules.heat or rules.streaks or rules.chalk
+	_heat_box.visible = _heat_wanted and _heat_box.visible
 	var colour := DANGER if heat >= 3.0 else TEXT
 	_heat.text = "Heat x%.1f" % heat
 	_heat.add_theme_color_override("font_color", colour)
@@ -401,7 +410,7 @@ func set_view(at: String) -> void:
 	_finish_box.visible = darts
 	_win.visible = darts and _win_wanted
 	_sum.visible = darts
-	_heat_box.visible = at != "prizes"
+	_heat_box.visible = at != "prizes" and _heat_wanted
 	_orders.visible = at != "prizes"
 	_heat_box.position = Vector2(10, 10 if darts else 126)
 	_stall.visible = at == "prizes"
@@ -516,8 +525,10 @@ func show_swap(offered: Dictionary, held: Array) -> void:
 
 ## Keep the screen clear while leaning on the bar.
 func set_at_bar(at_bar: bool) -> void:
-	for box in [_perks, _orders, _heat_box]:
+	for box in [_perks, _orders]:
 		box.visible = not at_bar
+	# On a plain game there is no Heat box to bring back.
+	_heat_box.visible = _heat_wanted and not at_bar
 	if at_bar:
 		_scorebox.visible = false
 

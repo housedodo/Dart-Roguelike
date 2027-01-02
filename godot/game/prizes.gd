@@ -35,6 +35,8 @@ static func candidates(board: Array, owned: Dictionary, prize: Dictionary) -> Ar
 	var taken := board.map(func(p): return p.id)
 	var out := []
 	for u in Upgrades.UPGRADES:
+		if u.has("needs") and not owned.has(u.needs):
+			continue
 		if rarity(u) == prize.rarity and (u.id not in taken or u.id == prize.id) and owned.get(u.id, 0) < u.max:
 			out.append(u.id)
 	return out

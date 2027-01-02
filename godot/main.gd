@@ -261,8 +261,8 @@ func new_run() -> void:
 	prepare_stage()
 	_place_camera()
 	_show_screen("title", "Last Orders: 501", [
-		"Tonight: %s. Every dart gets +%d." % [", ".join(modes.map(func(m): return Config.MODES[m].title)), house],
-		"Trebles, doubles and bulls build Heat, which multiplies your score. A miss puts it out.",
+		"Tonight: %s." % ", ".join(modes.map(func(m): return Config.MODES[m].title)),
+		"You start with plain darts. Heat, the lucky spot and other house rules are prizes to win.",
 		"Walk with W A S D, look with the mouse, press E to use things.",
 		"At the line: point to aim, hold to steady your hand, release to throw. Right-click cancels, E steps back.",
 		"Between games, win upgrades at the prize board on the right. Darts are there too; the bar is on the left."], "Come in")
@@ -367,7 +367,8 @@ func refresh() -> void:
 		"score": "%d marks" % state.score if cricket else str(state.score),
 		"darts": "%d darts - %s" % [state.darts_left, rule],
 		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "finish": _finish_info(),
-		"heat": state.heat, "streak": state.streak, "house": state.house, "orders": state.orders,
+		"heat": state.heat, "streak": state.streak, "house": state.house, "rules": state.mods,
+		"orders": state.orders,
 	})
 	_show_view()
 	_show_finish()
@@ -790,7 +791,8 @@ func land(impact: Vector2) -> void:
 	if state.flash:
 		hud.callout("The spot is lit: x4", "combo")
 	if result.event:
-		hud.callout("%s! Heat x%s" % [result.event, str(Heat.EVENTS[result.event]).trim_suffix(".0")], "mult")
+		var fanned := " Heat x%s" % str(Heat.EVENTS[result.event]).trim_suffix(".0") if state.mods.heat else ""
+		hud.callout("%s!%s" % [result.event, fanned], "mult")
 		sfx.play("ton")
 	if result.flashed:
 		hud.callout("Flash x4!", "mult")

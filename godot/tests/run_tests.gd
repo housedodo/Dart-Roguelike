@@ -30,7 +30,7 @@ func _initialize() -> void:
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
 		test_never_bust_on_a_boost, test_cricket, test_gold_order, test_modes, test_routes,
 		# The prize board.
-		test_prize_board, test_prize_throws, test_mystery_balloon, test_slots, test_drinks,
+		test_prize_board, test_prize_throws, test_mystery_balloon, test_slots, test_drinks, test_plain_start,
 		# The sum shown on every dart.
 		test_sum_adds_up, test_sum_reads_plainly,
 	]
@@ -60,7 +60,7 @@ func plain(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dict
 ## No gold orders unless a test asks, and no spot unless a test sets one: the
 ## spot is pinned to the bull so random flashes cannot change a result.
 func hot_stage(options: Dictionary = {}, owned: Dictionary = {}) -> Dictionary:
-	return Rules.new_stage(0, owned, options.merged({"orders": [], "rng": func(): return 0.999}))
+	return Rules.new_stage(0, owned.merged(Upgrades.RULES), options.merged({"orders": [], "rng": func(): return 0.999}))
 
 
 func play(state: Dictionary, beds: Array) -> Array:
@@ -186,7 +186,7 @@ func test_effect_count() -> void:
 	var ids := {}
 	for u in Upgrades.UPGRADES:
 		ids[u.id] = true
-	check(Upgrades.UPGRADES.size() == 29 and ids.size() == 29, "29 distinct effects")
+	check(Upgrades.UPGRADES.size() == 33 and ids.size() == 33, "33 distinct effects")
 	check(Upgrades.UPGRADES.filter(func(u): return u.kind == "Route").size() == 9, "nine routes")
 	finished += 1
 
@@ -461,6 +461,17 @@ func test_slots() -> void:
 	check(Loadout.win(owned, "coinPurse") == "full", "not a fourth")
 	Loadout.swap(owned, "softLanding", "coinPurse")
 	check(Loadout.fitted(owned, "charm") == ["spareDarts", "masterKey", "coinPurse"], "charm swapped")
+	finished += 1
+
+
+func test_plain_start() -> void:
+	var s := Rules.new_stage(0, {}, {"mode": "501", "house": 3, "orders": []})
+	var turn := play(s, repeat([20, "treble"], 3))
+	check(turn.all(func(t): return t.points == 60), "a new run scores the plain bed")
+	check(s.heat == 1.0 and s.flash.is_empty() and s.score == 321, "no Heat and no spot")
+	var board := Prizes.new_board({})
+	check(board.all(func(p): return not p.id in ["shortcut", "wideNet", "cellar", "underdog"]),
+		"nothing on offer that needs a rule you lack")
 	finished += 1
 
 

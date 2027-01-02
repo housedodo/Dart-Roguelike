@@ -5,15 +5,16 @@ extends RefCounted
 const Upgrades := preload("res://game/upgrades.gd")
 
 const SLOTS := {
+	"rule": ["heat", "streaks", "spot", "chalk"],  # not parts of the dart: all four fit
 	"tip": ["bigBoard", "wideTreble", "wideDouble", "fatBull", "magnet"],
 	"barrel": ["steady", "heavyBarrel", "ironElbow"],
 	"shaft": ["brassTreble", "lastOrders", "onARoll", "hotHand", "neighbourly"],
 	"flight": ["hatTrick", "shortcut", "silk", "bounty", "wideNet", "trophy", "liveBait", "scenic", "cellar", "underdog"],
 	"charm": ["spareDarts", "softLanding", "masterKey", "coinPurse", "heavyPurse", "headStart"],
 }
-const ROOM := {"tip": 1, "barrel": 1, "shaft": 1, "flight": 1, "charm": 3}
+const ROOM := {"rule": 4, "tip": 1, "barrel": 1, "shaft": 1, "flight": 1, "charm": 3}
 ## What each slot is called on screen.
-const NAMES := {"tip": "Tip", "barrel": "Barrel", "shaft": "Shaft", "flight": "Flight", "charm": "Charm"}
+const NAMES := {"rule": "Rule", "tip": "Tip", "barrel": "Barrel", "shaft": "Shaft", "flight": "Flight", "charm": "Charm"}
 
 
 static func slot_of(id: String) -> String:

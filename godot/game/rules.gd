@@ -167,11 +167,11 @@ static func score_hit(state: Dictionary, hit: Dictionary, context: Dictionary = 
 	var chalk := 0
 	if not classic:
 		var each: int = Heat.STREAK_BONUS + (m.underdog if hit.number <= 10 else 0)
-		var run: int = count / Heat.STREAK_EVERY * each
+		var run: int = count / Heat.STREAK_EVERY * each if m.streaks else 0
 		if run != 0:
 			flats.append(["Streak", run])
-		chalk = state.house
-		if event:
+		chalk = state.house if m.chalk else 0
+		if event and m.heat:
 			now = minf(Heat.MAX, now * Heat.EVENTS[event])
 		flashed = Heat.on_spot(spot, hit)
 
@@ -197,7 +197,7 @@ static func score_hit(state: Dictionary, hit: Dictionary, context: Dictionary = 
 
 	var extra: float = (0.3 * m.silk if silk else 0.0) + (0.1 * m.bait if hit.ring == "bull" else 0.0) \
 		+ (m.cellar if _is_cellar(hit) else 0.0)
-	var next_heat: float = heat if classic else _round2(minf(Heat.MAX, now + Heat.GAIN.get(hit.ring, 0.0) + extra))
+	var next_heat: float = heat if classic or not m.heat else _round2(minf(Heat.MAX, now + Heat.GAIN.get(hit.ring, 0.0) + extra))
 	var parts := {}
 	if explain:
 		var shown := flats.duplicate()
@@ -331,7 +331,7 @@ static func throw_dart(state: Dictionary, hit: Dictionary) -> Dictionary:
 		result.visit_over = true
 	# The spot lights up for the third dart of every turn, and on Scrumpy for
 	# the second too.
-	if not state.classic and state.status == "playing" and not result.visit_over \
+	if not state.classic and state.mods.spot and state.status == "playing" and not result.visit_over \
 			and (state.visit.size() == 2 or (state.drink == "scrumpy" and state.visit.size() == 1)):
 		state.flash = Heat.roll_spot(state.rng, state.last_flash)
 	return result

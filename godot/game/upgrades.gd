@@ -4,7 +4,22 @@ extends RefCounted
 
 const Config := preload("res://game/config.gd")
 
+## The pub's own rules. A new run plays plain darts: each of these is won at
+## the prize board, and the rolls of a test can take all four at once.
+const RULES := {"heat": 1, "streaks": 1, "spot": 1, "chalk": 1}
+
+## An upgrade with `needs` is only offered once that one is owned.
 const UPGRADES := [
+	# Rules
+	{"id": "heat", "name": "Fire in the Belly", "cost": 14, "max": 1, "kind": "Rules",
+		"text": "Trebles, doubles and bulls build Heat, which multiplies your score. A miss puts it out.",
+		"mods": {"heat": true}},
+	{"id": "streaks", "name": "Hot Streak", "cost": 12, "max": 1, "kind": "Rules",
+		"text": "Every three hits on one number add +5 to each dart of the run.", "mods": {"streaks": true}},
+	{"id": "spot", "name": "Lucky Spot", "cost": 14, "max": 1, "kind": "Rules",
+		"text": "One bed lights up for the third dart of a turn and scores x4.", "mods": {"spot": true}},
+	{"id": "chalk", "name": "Landlord’s Chalk", "cost": 12, "max": 1, "kind": "Rules",
+		"text": "Every dart scores a few points extra, chalked up for the night.", "mods": {"chalk": true}},
 	# Board
 	{"id": "bigBoard", "name": "Bigger Board", "cost": 22, "max": 3, "kind": "Board",
 		"text": "Whole board is 6% larger.", "mods": {"board_size": 0.06}},
@@ -53,7 +68,7 @@ const UPGRADES := [
 	{"id": "heavyPurse", "name": "Heavy Purse", "cost": 16, "max": 1, "kind": "Combo",
 		"text": "+1% score for every 4 gold you hold (up to +20%).", "mods": {"purse": true}},
 	# Routes: rewards for playing something other than treble 20.
-	{"id": "shortcut", "name": "Shanghai Shortcut", "cost": 14, "max": 1, "kind": "Route",
+	{"id": "shortcut", "needs": "heat", "name": "Shanghai Shortcut", "cost": 14, "max": 1, "kind": "Route",
 		"text": "Three darts in one number with a double among them, plus a single or treble, is a Shanghai.",
 		"mods": {"shortcut": true}},
 	{"id": "silk", "name": "Silk Road", "cost": 16, "max": 2, "kind": "Route",
@@ -61,7 +76,7 @@ const UPGRADES := [
 		"mods": {"silk": 1}},
 	{"id": "bounty", "name": "Shanghai Bounty", "cost": 12, "max": 1, "kind": "Route",
 		"text": "A Shanghai wins 3 darts back and 20 gold.", "mods": {"bounty": true}},
-	{"id": "wideNet", "name": "Wide Net", "cost": 14, "max": 1, "kind": "Route",
+	{"id": "wideNet", "needs": "heat", "name": "Wide Net", "cost": 14, "max": 1, "kind": "Route",
 		"text": "A Big Fish only needs two darts in 20 or 19 (any bed) and a 25 or bull.",
 		"mods": {"wide_net": true}},
 	{"id": "trophy", "name": "Trophy Catch", "cost": 12, "max": 1, "kind": "Route",
@@ -70,9 +85,9 @@ const UPGRADES := [
 		"text": "Bull and 25 score +5 and pay 1 gold. The bull adds 0.1 more Heat.", "mods": {"bait": 1}},
 	{"id": "scenic", "name": "Scenic Route", "cost": 18, "max": 2, "kind": "Route",
 		"text": "Trebles on 1 to 18 score +12.", "mods": {"scenic": 12}},
-	{"id": "cellar", "name": "Cellar Rat", "cost": 14, "max": 1, "kind": "Route",
+	{"id": "cellar", "needs": "heat", "name": "Cellar Rat", "cost": 14, "max": 1, "kind": "Route",
 		"text": "Singles on 2, 3, 4, 6 and 7 add 0.2 Heat.", "mods": {"cellar": 0.2}},
-	{"id": "underdog", "name": "Underdog", "cost": 16, "max": 1, "kind": "Route",
+	{"id": "underdog", "needs": "streaks", "name": "Underdog", "cost": 16, "max": 1, "kind": "Route",
 		"text": "Streaks on 1 to 10 pay +25 more per set of three, and survive one stray dart.",
 		"mods": {"underdog": 25}},
 ]
@@ -108,6 +123,7 @@ static func mods_for(owned: Dictionary = {}, dart: String = "house") -> Dictiona
 		"shortcut": false, "silk": 0, "bounty": false, "wide_net": false, "trophy": false,
 		"bait": 0, "scenic": 0, "cellar": 0.0, "underdog": 0,
 		"cap": Config.BONUS_CAP,
+		"heat": false, "streaks": false, "spot": false, "chalk": false,
 	}
 	for upgrade in UPGRADES:
 		for i in owned.get(upgrade.id, 0):

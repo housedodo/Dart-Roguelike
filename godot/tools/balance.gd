@@ -83,7 +83,7 @@ func _game_types() -> void:
 
 func _new_rules() -> void:
 	print("\n2. What the new rules change (501, game 4, average player)")
-	for entry in [["plain darts", {"classic": true}], ["with Heat", {}]]:
+	for entry in [["plain darts", {"classic": true}], ["with Heat", {"owned": Upgrades.RULES}]]:
 		var r := _games(3, entry[1])
 		var best: int = r.reduce(func(top, x): return maxi(top, x.best), 0)
 		print("  %-12s win %4s   top Heat %.2f   top streak %.1f   best dart %d" % [entry[0],

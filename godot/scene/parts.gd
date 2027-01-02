@@ -2,6 +2,8 @@
 extends RefCounted
 
 const COLOURS := {
+	# Rules
+	"heat": "ff5030", "streaks": "f29a30", "spot": "3fd8ff", "chalk": "e8e8e0",
 	# Tips
 	"bigBoard": "d9d6cc", "wideTreble": "e0503a", "wideDouble": "3fae62", "fatBull": "d0303a", "magnet": "4a78d0",
 	# Barrels
