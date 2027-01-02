@@ -194,7 +194,7 @@ const INFORMED_DRINKS := ["rum", "stout", "scrumpy", "ale"]  # best first
 ## between games, until one is lost. Strategies: "never shops", "buys anything"
 ## (random taste and drinks), "informed", "no drinks" (informed, stall only).
 func play_run(strategy: String, sigma: float) -> Dictionary:
-	var state := {"owned": {}, "gold": 0, "prizes": Prizes.new_board({}, random)}
+	var state := {"owned": {}, "build": {}, "gold": 0, "prizes": Prizes.new_board({}, random)}
 	var taste := {}
 	for u in Upgrades.UPGRADES:
 		var known: float = INFORMED.get(u.id, 0.5)
