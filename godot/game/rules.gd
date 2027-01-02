@@ -15,7 +15,8 @@ const HAT_TRICK_LIMIT := 3
 const CELLAR := [2, 3, 4, 6, 7]
 
 
-## Options: build, purse, mode, house, rng, classic, orders, drink, challenge. `classic` turns off
+## Options: build, purse, mode, house, rng, classic, orders, drink, challenge, drunk
+## (how drunk the last game left you). `classic` turns off
 ## Heat, streaks, the flashing spot and gold orders. `rng` returns 0 up to 1.
 static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = {}) -> Dictionary:
 	var stage: Dictionary = Config.STAGES[index]
@@ -24,6 +25,9 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 	var mods := Upgrades.mods_for(owned, options.get("build", {}))
 	var drink: String = options.get("drink", "")
 	Drinks.apply(mods, drink)
+	var drunk := Drinks.drunk(options.get("drunk", 0), drink)
+	mods.sway += Drinks.SWAY * Drinks.haze(drunk)
+	mods.scatter += Drinks.SCATTER * Drinks.haze(drunk)
 	var challenge: String = options.get("challenge", "")
 	var rule: Dictionary = Challenges.LIST.get(challenge, {})
 	for key in rule.get("mods", {}):
@@ -44,7 +48,7 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 	if drink == "port":
 		orders = orders.map(func(o): return o.merged({"gold": o.gold * 2}, true))
 	return {
-		"index": index, "mode": mode, "challenge": challenge, "lent": lent, "mods": mods, "classic": classic, "drink": drink,
+		"index": index, "mode": mode, "challenge": challenge, "lent": lent, "drunk": drunk, "mods": mods, "classic": classic, "drink": drink,
 		"house": options.get("house", 0), "rng": rng,
 		"cricket": cricket,    # marks still needed by number; empty otherwise
 		"double_out": not cricket and stage.double_out,

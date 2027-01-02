@@ -38,6 +38,7 @@ const Details := preload("res://scene/details.gd")
 const BULL_HEIGHT := 1.73
 const THROW_DISTANCE := 2.37
 const FACE_Z := 0.009         # aim at the tiles, not the board body
+const SINK := 0.004           # how far the point goes in
 # The prize board hangs down a hallway behind the right wall. It is drawn large;
 # its hit sizes are still measured in its own millimetres.
 const PRIZE_AT := Vector3(5.28, BULL_HEIGHT, Booth.Z)
@@ -76,6 +77,7 @@ var charms: Node3D
 var tin: Node3D
 var offered := ""               # a won part waiting for "swap or keep"
 var drink := ""                 # what is in the glass for this game
+var drunk := 0                  # how drunk the last game left you
 var parts_owned := []          # bought dart parts
 var build := {}                # slot -> the bought part fitted in it
 var offers := {}               # slot -> the three part ids on the wall
@@ -95,6 +97,7 @@ var chalkboard: Node3D
 var sfx := Sfx.new()
 var hand: Control
 var _retro: ShaderMaterial
+var _haze := 0.0                # how blurred the view is, 0 to 1
 var hud: Control
 var pub: Node3D
 var village: Node3D
@@ -274,6 +277,7 @@ func new_run() -> void:
 	prize_darts = 0
 	offered = ""
 	drink = ""
+	drunk = 0
 	bar.clear()
 	bar_blend = 0.0
 	spot = "darts"
@@ -308,7 +312,7 @@ func prepare_stage() -> void:
 	# Buying something must not reroll the orders.
 	state = Rules.new_stage(stage_index, owned, {"build": build, "purse": gold,
 		"mode": modes[stage_index], "house": house, "orders": Orders.fresh(orders), "drink": drink,
-		"challenge": challenges[stage_index]})
+		"challenge": challenges[stage_index], "drunk": drunk})
 	geometry = Board.geometry(state.mods)
 	board.set_geometry(geometry)
 	board.set_barred(range(1, 21).filter(func(n): return Challenges.bars_number(state.challenge, n)))
@@ -396,7 +400,8 @@ func refresh() -> void:
 		return "%s +%d" % [d.hit.label, d.points] if d.points != d.hit.value else d.hit.label)
 	var rule := "close 15-20 and bull" if cricket else "double out" if state.double_out else "straight out"
 	hud.render({
-		"stage": "%d/%d %s" % [stage_index + 1, Config.STAGES.size(), stage.name],
+		"stage": "%d/%d %s" % [stage_index + 1, Config.STAGES.size(), stage.name]
+			+ (" - " + Drinks.STATES[state.drunk] if Drinks.STATES.has(state.drunk) else ""),
 		"score": "%d marks" % state.score if cricket else str(state.score),
 		"darts": "%d darts - %s" % [state.darts_left, rule],
 		"gold": gold, "owned": owned, "drink": drink, "visit": visit, "finish": _finish_info(),
@@ -417,7 +422,7 @@ func refresh() -> void:
 		"bar":
 			if bar_blend >= 1.0:  # the words go up once the eye is on the board
 				var corners: Array = bar.board_corners().map(camera.unproject_position)
-				hud.show_bar(Rect2(corners[0], corners[1] - corners[0]), gold, drink, started())
+				hud.show_bar(Rect2(corners[0], corners[1] - corners[0]), gold, drink, started(), drunk)
 			else:
 				hud.close_overlay()
 		"pour":
@@ -579,6 +584,10 @@ func _place_camera() -> void:
 	# Finer lines at the line, so the board's tiles stay readable.
 	_retro.set_shader_parameter("jump", lerpf(0.018, 0.004, blend))
 	_retro.set_shader_parameter("strength", lerpf(0.55, 0.75, blend))
+	# The room swims once the drink is down; the prizes are thrown at sober.
+	var haze := 0.0 if spot == "prizes" or menu in ["bar", "pour"] else float(Drinks.haze(state.drunk)) / 3.0
+	_haze = move_toward(_haze, haze, 0.01)
+	_retro.set_shader_parameter("haze", _haze)
 	if bar_blend > 0.0:
 		var lean := smoothstep(0.0, 1.0, bar_blend)
 		var towards := _bar_look - _bar_eye
@@ -803,6 +812,8 @@ func buy_drink(i: int) -> void:
 	_pouring = drink
 	bar.pour(drink)
 	prepare_stage()
+	if Drinks.STATES.has(state.drunk):
+		hud.callout("%s. Steady now..." % Drinks.STATES[state.drunk], "bad")
 
 
 ## A drink lasts for the game, so the prize board is thrown at without it.
@@ -816,6 +827,8 @@ func _hand_here() -> Dictionary:
 ## `impact` is where the dart will land, in millimetres from the bull or the
 ## middle of the prize board.
 func launch(impact: Vector2) -> void:
+	if spot != "prizes":
+		impact = Board.settle(impact, geometry)
 	hand.flick()
 	sfx.play("throw")
 	var dart := Dart.create(build, owned)
@@ -824,7 +837,7 @@ func launch(impact: Vector2) -> void:
 		else board.surface_z(impact.x, impact.y)
 	# From the hand: a little right of and below the eye.
 	var from := _line_at() + target.global_basis.orthonormalized() * Vector3(0.09, -0.14, -0.55)
-	var to := target.to_global(Vector3(impact.x * 0.001, impact.y * 0.001, depth - 0.004))  # the point sinks in a little
+	var to := target.to_global(Vector3(impact.x * 0.001, impact.y * 0.001, depth))  # where it goes in
 	add_child(dart)
 	dart.position = from
 	flight = {"dart": dart, "from": from, "to": to, "impact": impact, "t": 0.0, "spot": spot, "turn": target.rotation.y}
@@ -850,6 +863,9 @@ func _fly(delta: float) -> void:
 	# Rest at a slight angle so the barrel stays visible from the line.
 	dart.basis = Basis(Vector3.UP, flight.turn) * Basis.from_euler(
 		Vector3(-0.28 - randf() * 0.12, (randf() - 0.5) * 0.25 - impact.x / 900.0, 0.0))
+	# The point sinks in along the dart, so that it is seen to enter exactly
+	# where it is scored, whatever the angle it rests at.
+	dart.position = flight.to - dart.basis.z * SINK
 	flight = {}
 	if prize:
 		dart.scale = Vector3.ONE * 2.0  # so it can be seen down the hallway
@@ -961,6 +977,7 @@ func _stage_won(clear_gold: int) -> void:
 		return
 	stage_index += 1
 	orders = Orders.roll_orders()
+	drunk = state.drunk
 	drink = ""
 	_roll_offers()
 	step_back()

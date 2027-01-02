@@ -589,7 +589,7 @@ func set_at_bar(at_bar: bool) -> void:
 
 ## One glass a game: once bought, the rest wait for the next.
 ## Chalked over the menu board: each drink with what it does under its name.
-func show_bar(board: Rect2, gold: int, drink: String, closed: bool) -> void:
+func show_bar(board: Rect2, gold: int, drink: String, closed: bool, drunk := 0) -> void:
 	for child in _overlay.get_children():
 		_overlay.remove_child(child)
 		child.queue_free()
@@ -600,6 +600,8 @@ func show_bar(board: Rect2, gold: int, drink: String, closed: bool) -> void:
 		intro = "THE BAR  -  no drinks while a game is on"
 	elif drink:
 		intro = "Your %s will last the next game" % Drinks.DRINKS[drink].name
+	elif drunk > 0:
+		intro = "THE BAR  -  another round will go to your head  -  %d gold" % gold
 	_chalk(_overlay, intro, 24, GOLD, Rect2(board.position + Vector2(0, 14), Vector2(board.size.x, 30)))
 	var ids := Drinks.DRINKS.keys()
 	var cell := Vector2((board.size.x - 40.0) / 3.0, (board.size.y - 66.0) / 2.0)

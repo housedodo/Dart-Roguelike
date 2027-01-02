@@ -58,6 +58,20 @@ static func score_at(x: float, y: float, g: Dictionary) -> Dictionary:
 	return make_hit(number, 1, "single")
 
 
+## Where a dart comes to rest: one pulled into a treble or double by a magnet
+## slides there, so that it is seen in the bed it is scored in.
+static func settle(at: Vector2, g: Dictionary) -> Vector2:
+	var hit := score_at(at.x, at.y, g)
+	if hit.ring != "treble" and hit.ring != "double":
+		return at
+	var inner: float = g.treble_in if hit.ring == "treble" else g.double_in
+	var outer: float = g.treble_out if hit.ring == "treble" else g.double_out
+	var r := at.length()
+	if r >= inner and r <= outer:
+		return at
+	return at * (clampf(r, inner + 0.8, outer - 0.8) / r)
+
+
 ## Centre of a named bed.
 static func target_point(number: int, ring: String, g: Dictionary) -> Vector2:
 	if ring == "bull":

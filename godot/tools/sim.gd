@@ -236,6 +236,7 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 	var challenges := Challenges.roll(modes, random)
 	var out := {"reached": 0, "won": {}, "drinks": {}, "sets": 0, "refunds": 0, "gold_after_first": -1,
 		"parts_first_visit": 0, "parts_bought": 0, "owned": {}}
+	var drunk := 0
 	for stage in Config.STAGES.size():
 		var drink := ""
 		if stage and strategy != "never shops":
@@ -279,7 +280,8 @@ func play_run(strategy: String, sigma: float) -> Dictionary:
 						break
 		var r := play_game(stage, {"mode": modes[stage], "owned": state.owned, "purse": state.gold,
 			"house": house, "sigma": sigma, "drink": drink, "build": state.build,
-			"challenge": challenges[stage]})
+			"challenge": challenges[stage], "drunk": drunk})
+		drunk = Drinks.drunk(drunk, drink)
 		state.gold += r.gold
 		if not r.won:
 			break
@@ -295,7 +297,7 @@ func play_game(index: int, options: Dictionary) -> Dictionary:
 		"mode": options.get("mode", "501"), "build": options.get("build", {}),
 		"purse": options.get("purse", 0), "house": house,
 		"classic": options.get("classic", false), "rng": random, "drink": options.get("drink", ""),
-		"challenge": options.get("challenge", ""),
+		"challenge": options.get("challenge", ""), "drunk": options.get("drunk", 0),
 	})
 	var sigma: float = options.sigma
 	var chase: bool = options.get("chase", false)

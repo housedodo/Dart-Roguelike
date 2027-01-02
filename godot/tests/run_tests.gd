@@ -26,7 +26,7 @@ func _initialize() -> void:
 		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
-		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_finish_hints,
+		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_drunk, test_seen_where_scored, test_finish_hints,
 		test_hat_trick_limit,
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
@@ -121,6 +121,36 @@ func test_challenges() -> void:
 	odd.score = 57
 	var plan := Checkout.suggest(odd)
 	check(not plan.is_empty() and plan.all(func(b): return b.number % 2 == 1), "hints keep to the rule")
+	finished += 1
+
+
+func test_seen_where_scored() -> void:
+	var g := Board.geometry(Upgrades.mods_for({"magnet": 1}, {"tip": "harpoon"}))
+	var pulled := 0
+	for i in 4000:
+		var at := Vector2.from_angle(i * 2.399963) * (float(i % 400) / 400.0 * 185.0)
+		var rest := Board.settle(at, g)
+		check(Board.score_at(rest.x, rest.y, g).label == Board.score_at(at.x, at.y, g).label, "same score")
+		var bed: Dictionary = Board.score_at(rest.x, rest.y, g)
+		if bed.ring == "treble":
+			check(rest.length() >= g.treble_in and rest.length() <= g.treble_out, "drawn in the treble")
+		if bed.ring == "double":
+			check(rest.length() >= g.double_in and rest.length() <= g.double_out, "drawn in the double")
+		if rest != at:
+			pulled += 1
+	check(pulled > 0, "the magnets pull")
+	finished += 1
+
+
+func test_drunk() -> void:
+	check(Drinks.drunk(0, "ale") == 1 and Drinks.drunk(1, "rum") == 2, "round after round")
+	check(Drinks.drunk(4, "port") == 4, "there is a limit")
+	check(Drinks.drunk(3, "") == 2 and Drinks.drunk(3, "coffee") == 1, "sobering up")
+	var first := plain(1, {}, {"drink": "port"})
+	check(first.drunk == 1 and first.mods.sway == plain(1).mods.sway, "one drink does no harm")
+	var third := plain(1, {}, {"drink": "port", "drunk": 2})
+	check(third.drunk == 3 and third.mods.sway > first.mods.sway and third.mods.scatter > first.mods.scatter,
+		"the third is felt")
 	finished += 1
 
 

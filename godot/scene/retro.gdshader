@@ -9,6 +9,7 @@ uniform sampler2D depth : hint_depth_texture, filter_nearest;
 uniform float rows = 360.0;     // internal height; lower is chunkier
 uniform float jump = 0.018;     // depth step in metres that gets a line
 uniform float strength = 0.55;
+uniform float haze = 0.0;       // drink: 0 sober, 1 plastered
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -43,6 +44,21 @@ void fragment() {
 	float sy = 1.0 / distance_at(uv + y, INV_PROJECTION_MATRIX) + 1.0 / distance_at(uv - y, INV_PROJECTION_MATRIX) - 2.0 * q;
 
 	vec3 colour = texture(screen, uv).rgb;
+	if (haze > 0.0) {
+		// The room rolls slowly, everything has a second self that drifts in and
+		// out, and the edges go soft.
+		vec2 roll = vec2(sin(TIME * 1.1), cos(TIME * 1.7)) * 0.01 * haze;
+		vec2 apart = vec2(0.016 + 0.009 * sin(TIME * 0.8), 0.004 * sin(TIME * 1.3)) * haze;
+		vec2 soft = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * 0.0035 * haze;
+		vec3 first = vec3(0.0);
+		vec3 second = vec3(0.0);
+		for (int i = 0; i < 4; i++) {
+			vec2 off = soft * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0);
+			first += texture(screen, uv + roll + off).rgb * 0.25;
+			second += texture(screen, uv + roll + apart + off).rgb * 0.25;
+		}
+		colour = mix(first, second, 0.45);
+	}
 	colour *= 1.0 - strength * step(jump, max(sx, sy) * z * z);
 	colour = floor(colour * 22.0 + bayer(pixel)) / 22.0;
 	ALBEDO = colour;
