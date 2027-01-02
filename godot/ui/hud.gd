@@ -2,6 +2,7 @@
 ## Mirrors src/ui/hud.js with the colours of styles/tavern.css.
 extends Control
 
+const Flourish := preload("res://ui/flourish.gd")
 const Upgrades := preload("res://game/upgrades.gd")
 const Loadout := preload("res://game/loadout.gd")
 const Drinks := preload("res://game/drinks.gd")
@@ -40,6 +41,7 @@ var _scorebox: PanelContainer
 var _stage: Label
 var _score: Label
 var _darts: Label
+var flourish: Flourish          # the shows for big finishes, over everything
 var _challenge_box: PanelContainer
 var _challenge: Label
 var _gold: Label
@@ -108,6 +110,9 @@ func _ready() -> void:
 	_challenge_box.add_child(_challenge)
 	_challenge_box.visible = false
 	add_child(_challenge_box)
+	flourish = Flourish.new()
+	flourish.z_index = 5
+	add_child(flourish)
 
 	var purse := _boxed(BRASS_DEEP, BRASS)
 	_gold = _text("", 18, GOLD)

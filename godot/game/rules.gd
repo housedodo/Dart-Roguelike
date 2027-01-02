@@ -62,6 +62,7 @@ static func new_stage(index: int, owned: Dictionary = {}, options: Dictionary = 
 		"last_number": -1,     # -1 after a miss or before the first dart
 		"hot": 0,              # trebles, doubles and bulls in a row
 		"hat_tricks": 0,
+		"thrown": 0,           # darts thrown this game, refunds and all
 		"purse": purse,        # gold held, for Heavy Purse
 		"gold_owed": 0.0,      # the part of a gold bonus not yet a whole coin
 		"visit_purse": purse,  # frozen for the turn, so finish hints stay exact
@@ -284,6 +285,7 @@ static func throw_dart(state: Dictionary, hit: Dictionary) -> Dictionary:
 		state.flash = {}
 
 	state.darts_left -= 1
+	state.thrown += 1
 	state.visit.append({"hit": hit, "points": points})
 	state.visit_raw += hit.value
 	state.last_number = hit.number if hit.value > 0 else -1

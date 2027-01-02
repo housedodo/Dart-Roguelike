@@ -60,6 +60,8 @@ godot --headless --path godot --script res://tools/report.gd -- 5000  # parts, d
 - Drinking round after round gets you drunk: from the second in a row the
   view doubles and blurs and the throw gets unsteady. A game without a drink
   sobers you a step, Black Coffee two.
+- A banner says when a Big Fish, Shanghai or nine-darter is on and what it
+  needs, and each has its own short animation (`ui/flourish.gd`).
 - On the bar and the table someone has left a half-drunk beer and a cigarette
   still smoking (`scene/leftovers.gd`).
 - Pet the cat with E while looking at it. It is one of two coats, picked at

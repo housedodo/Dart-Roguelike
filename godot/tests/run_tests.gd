@@ -26,7 +26,7 @@ func _initialize() -> void:
 		# Base rules, without Heat and friends.
 		test_beds, test_nine_darter, test_bust, test_mercy, test_double_out, test_gold,
 		test_out_of_darts, test_checkout, test_stack_limits, test_effect_count, test_combo_cap,
-		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_drunk, test_seen_where_scored, test_finish_hints,
+		test_royal_seal, test_neighbours, test_heavy_purse, test_dart_powers, test_gold_bonus_adds_up, test_challenges, test_drunk, test_seen_where_scored, test_big_finishes, test_finish_hints,
 		test_hat_trick_limit,
 		# Heat and friends.
 		test_heat_builds, test_heat_cools, test_streak, test_house_bonus, test_spot, test_events,
@@ -139,6 +139,23 @@ func test_seen_where_scored() -> void:
 		if rest != at:
 			pulled += 1
 	check(pulled > 0, "the magnets pull")
+	finished += 1
+
+
+func test_big_finishes() -> void:
+	var mods := Upgrades.mods_for({})
+	var t20 := bed(20, "treble")
+	var fish := Heat.on_for([t20, t20], mods)
+	check(fish.has("Big Fish") and fish["Big Fish"].all(func(b): return b.label == "Bull"), "fish needs the bull")
+	var shanghai := Heat.on_for([bed(5, "single"), bed(5, "treble")], mods)
+	check(shanghai.has("Shanghai") and shanghai.Shanghai[0].label == "D5", "shanghai needs the double")
+	check(Heat.on_for([t20], mods).is_empty() and Heat.on_for([bed(3, "single"), bed(9, "single")], mods).is_empty(),
+		"nothing on")
+	var s := plain(0, {}, {"orders": []})
+	play_turns(s, [[20, "treble"], [20, "treble"], [20, "treble"]])
+	check(s.thrown == 3 and Heat.nine_is_on(s.mode, s.thrown, s.score), "on for nine")
+	check(not Heat.nine_is_on("701", 3, 100) and not Heat.nine_is_on("501", 3, 400), "not on")
+	check(Heat.is_nine_darter("501", 9, true) and not Heat.is_nine_darter("501", 10, true), "nine darts")
 	finished += 1
 
 

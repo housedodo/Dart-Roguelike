@@ -289,6 +289,7 @@ func new_run() -> void:
 	blend = 0.0
 	player.reset()
 	hud.clear_callouts()
+	hud.flourish.clear()
 	prize_board.set_prizes(prizes)
 	_clear(prize_stuck)
 	prepare_stage()
@@ -317,6 +318,7 @@ func prepare_stage() -> void:
 	board.set_geometry(geometry)
 	board.set_barred(range(1, 21).filter(func(n): return Challenges.bars_number(state.challenge, n)))
 	hud.show_sum([])
+	hud.flourish.tease("")
 	hand.set_dart(build, owned)
 	_redraw_preview()
 	charms.set_charms(Loadout.fitted(owned, "charm"))
@@ -436,6 +438,7 @@ func refresh() -> void:
 
 func _show_view() -> void:
 	hud.set_view("" if view != "line" else spot)
+	hud.flourish.visible = menu == ""
 	hud.show_stall(prize_darts, gold >= Prizes.PRICE, started())
 	hud.set_at_bar(menu in ["bar", "pour"])
 
@@ -932,14 +935,41 @@ func land(impact: Vector2) -> void:
 	if state.status == "won":
 		gold += result.clear_gold
 		sfx.play("win")
-		_later(1.3, _stage_won.bind(result.clear_gold))
+		# A nine-darter is let play out before moving on.
+		var nine := Heat.is_nine_darter(state.mode, state.thrown, true)
+		_later(3.3 if nine else 1.3, _stage_won.bind(result.clear_gold))
 	elif state.status == "lost":
 		_later(1.3, _game_over)
 	elif result.visit_over:
 		_later(1.2, _next_visit)
+	_show_big_finish(result)
 	thrower.mods = _hand_here()
 	_find_hint()
 	refresh()
+
+
+## Play the show for what has just landed, or say what is on for the next dart.
+func _show_big_finish(result: Dictionary) -> void:
+	if Heat.is_nine_darter(state.mode, state.thrown, state.status == "won"):
+		hud.flourish.celebrate("Nine Darter")
+		return
+	if result.event in ["Big Fish", "Shanghai"]:
+		hud.flourish.celebrate(result.event)
+		return
+	var words := []
+	if state.status == "playing" and not result.visit_over and state.darts_left > 0:
+		var before: Array = state.visit.map(func(d): return d.hit)
+		var open := Heat.on_for(before, state.mods)
+		for event in open:
+			# Only beds that still count under tonight's challenge.
+			var beds: Array = open[event].filter(func(bed):
+				return not state.challenge or Challenges.counted(state.challenge, bed, before, state.last_number) == bed)
+			if beds:
+				words.append("%s ON: %s" % [event.to_upper(),
+					" or ".join(beds.slice(0, 2).map(func(bed): return Checkout.bed_name(bed)))])
+	if state.status == "playing" and Heat.nine_is_on(state.mode, state.thrown, state.score):
+		words.append("NINE DARTER ON: %d left, %d darts" % [state.score, 9 - state.thrown])
+	hud.flourish.tease("   ·   ".join(words))
 
 
 func _hop_charms(result: Dictionary, first_dart: bool) -> void:
@@ -965,6 +995,8 @@ func _next_visit() -> void:
 	clear_darts()
 	Rules.end_visit(state)
 	board.set_flash({})
+	hud.flourish.tease("NINE DARTER ON: %d left, %d darts" % [state.score, 9 - state.thrown]
+		if Heat.nine_is_on(state.mode, state.thrown, state.score) else "")
 	thrower.mods = _hand_here()
 	_find_hint()
 	refresh()

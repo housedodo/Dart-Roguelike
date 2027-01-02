@@ -53,6 +53,34 @@ static func big_event(before: Array, hit: Dictionary, mods: Dictionary) -> Strin
 	return ""
 
 
+## The shows one more dart could still bring: each name with the beds that would
+## do it, as {name: [bed, ...]}. Only with two darts of the turn thrown.
+static func on_for(before: Array, mods: Dictionary) -> Dictionary:
+	var out := {}
+	if before.size() != 2:
+		return out
+	for spot in spots():
+		var hit := Board.make_hit(spot.number, spot.mult, spot.ring)
+		var event := big_event(before, hit, mods)
+		if event == "Big Fish" or event == "Shanghai":
+			if not out.has(event):
+				out[event] = []
+			out[event].append(hit)
+	return out
+
+
+## The most that can be left, by darts thrown, for nine darts at 501 to be on.
+const NINE_PACE := {3: 350, 4: 290, 5: 230, 6: 170, 7: 110, 8: 50}
+
+
+static func nine_is_on(mode: String, thrown: int, score: int) -> bool:
+	return mode == "501" and NINE_PACE.has(thrown) and score <= NINE_PACE[thrown]
+
+
+static func is_nine_darter(mode: String, thrown: int, won: bool) -> bool:
+	return won and mode == "501" and thrown <= 9
+
+
 ## Every bed the spot can light up.
 static func spots() -> Array:
 	var all := []
